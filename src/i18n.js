@@ -705,7 +705,172 @@ A loja ainda não confirmou a instalação.|The store has not confirmed the inst
 A instalação desta loja ainda não está disponível neste sistema.|Installation through this store is not available on this system yet.
 A loja não pode abrir este jogo neste sistema.|This store cannot launch the game on this system.
 Ver atualização|See update
-Agora não|Not now`.split('\n').map(line => line.split('|')));
+Agora não|Not now
+Filtrar sua biblioteca|Filter your library
+Estatísticas|Statistics
+Filtrar período|Filter by period
+Navegar por período|Browse periods
+Semana|Week
+Mês|Month
+Ano|Year
+Todo o período|All time
+Período anterior|Previous period
+Próximo período|Next period
+Nenhuma sessão registrada neste período.|No sessions recorded in this period.
+O tempo começa a ser registrado nos jogos que o PeraGames consegue acompanhar ao abrir.|Playtime is recorded for games that PeraGames can monitor when launched.
+Tempo jogado|Playtime
+Tempo jogado: {time}|Playtime: {time}
+Mostra o jogo e o tempo de sessão no Discord para os jogos que o PeraGames consegue acompanhar.|Shows the game and session time in Discord for games that PeraGames can monitor.
+ID do aplicativo Discord|Discord application ID
+O ID do aplicativo Discord é inválido.|The Discord application ID is invalid.
+Abrir portal do Discord|Open Discord Developer Portal
+Desempenho com Gamescope|Performance with Gamescope
+Ativar Gamescope para este jogo|Enable Gamescope for this game
+Resolução do jogo|Game resolution
+Resolução de saída|Output resolution
+Limite de FPS|FPS limit
+Filtro de escala|Upscaling filter
+Sem limite|Unlimited
+Manter cursor na janela|Keep cursor in the window
+Saves e backups|Saves and backups
+Use o Ludusavi para encontrar os saves deste jogo e guardar cópias locais.|Use Ludusavi to find this game's saves and keep local backups.
+Prévia do backup|Preview backup
+Prévia da restauração|Preview restore
+Vincular Ludusavi|Link Ludusavi
+Baixar Ludusavi|Download Ludusavi
+Selecionar executável do Ludusavi|Select the Ludusavi executable
+Selecione o executável do Ludusavi.|Select the Ludusavi executable.
+Vincule o executável do Ludusavi antes de continuar.|Link the Ludusavi executable before continuing.
+Já existe uma operação de saves em andamento.|A save operation is already in progress.
+O Ludusavi não conseguiu processar os saves deste jogo.|Ludusavi could not process this game's saves.
+Nenhum save encontrado para este jogo.|No saves found for this game.
+Feche o jogo antes de restaurar. Esta ação pode substituir seus saves atuais.|Close the game before restoring. This can overwrite your current saves.
+Consultando o Ludusavi.|Checking with Ludusavi.
+Operação concluída. Pasta de backups: {folder}|Operation complete. Backup folder: {folder}
+Itens encontrados: {count}|Items found: {count}
+Criar backup|Create backup
+Restaurar saves|Restore saves
+Compatibilidade no Linux (ProtonDB)|Linux compatibility (ProtonDB)
+Sem classificação|Unrated
+Importar bibliotecas|Import libraries
+Launcher de origem|Source launcher
+Importe jogos instalados. Eles continuam usando as configurações e a instalação do launcher de origem.|Import installed games. They keep using the source launcher's installation and settings.
+Procurar biblioteca|Find library
+Escolher pasta de dados|Choose data folder
+Escolher pasta de dados do launcher|Choose the launcher's data folder
+Importar selecionados|Import selected
+Este importador não está disponível neste sistema.|This importer is unavailable on this operating system.
+Não foi possível ler a biblioteca deste launcher.|Could not read this launcher's library.
+Abra ou instale o launcher original para iniciar este jogo.|Open or install the original launcher to start this game.
+{count} jogos disponíveis para importar.|{count} games available to import.
+Todos os jogos encontrados já estão na biblioteca.|All detected games are already in your library.
+Nenhuma instalação de jogo encontrada.|No installed games were found.
+Biblioteca importada.|Library imported.
+Desempenho e FSR|Performance and FSR
+Configure resolução, limite de FPS e FSR 1.0 na inicialização com Gamescope.|Configure resolution, FPS limit and FSR 1.0 at launch with Gamescope.
+Configurar Gamescope|Configure Gamescope
+Use o FSR do próprio jogo quando disponível. O Magpie também pode aplicar FSR à imagem de um jogo em janela.|Use the game's own FSR when available. Magpie can also apply FSR to a windowed game.
+Abrir Magpie|Open Magpie
+Vincular Magpie|Link Magpie
+Vincular executável do Heroic|Link Heroic executable
+Selecionar executável do Heroic|Select the Heroic executable
+Selecione o executável do Heroic.|Select the Heroic executable.
+Instalação nativa|Native installation
+Pastas verificadas|Checked folders
+Falha de leitura|Could not read
+Jogos encontrados: {count}|Games found: {count}
+Arquivo de biblioteca ausente|Library file missing
+Algumas bibliotecas não puderam ser lidas.|Some libraries could not be read.
+Biblioteca encontrada, sem jogos instalados.|Library found with no installed games.
+Nenhuma biblioteca encontrada nas pastas verificadas.|No library found in the checked folders.
+Instale o Flatpak de origem deste jogo para continuar.|Install this game's original Flatpak to continue.
+O launcher de origem está ausente. Instale-o ou vincule o executável do Heroic.|Install the original launcher or link the Heroic executable.
+O launcher de origem não foi encontrado. Instale a versão usada ao importar este jogo.|The source launcher was not found. Install the version used to import this game.
+O sistema não conseguiu abrir o Heroic. Vincule o executável em Importar bibliotecas.|The system could not open Heroic. Link the executable in Import libraries.
+O launcher encerrou com erro logo após receber o pedido.|The launcher exited with an error just after receiving the request.
+Modo de atividade|Activity mode
+Jogos automaticamente|Automatic game activity
+Status personalizado|Custom activity
+Tipo de atividade|Activity type
+Jogando|Playing
+Escutando|Listening
+Assistindo|Watching
+Competindo|Competing
+O que você está fazendo?|What are you doing?
+Detalhe adicional (opcional)|Additional details (optional)
+Escreva o que você está fazendo antes de publicar.|Enter what you are doing before publishing.
+Discord Rich Presence desativado.|Discord Rich Presence is disabled.
+ID salvo. Aguardando uma sessão de jogo que o PeraGames possa acompanhar.|ID saved. Waiting for a game session PeraGames can monitor.
+Conectando ao Discord Desktop…|Connecting to Discord Desktop…
+Enviando a atividade ao Discord…|Sending activity to Discord…
+Atividade aceita pelo Discord.|Activity accepted by Discord.
+O Discord recusou a atividade. Confira o ID do aplicativo.|Discord rejected the activity. Check the application ID.
+O Discord não confirmou a atividade.|Discord did not confirm the activity.
+Abra o Discord Desktop e confira o ID do aplicativo.|Open Discord Desktop and check the application ID.
+O Discord Desktop foi desconectado. Salve novamente para reconectar.|Discord Desktop disconnected. Save again to reconnect.
+Baixar Magpie|Download Magpie
+Aplique FSR e outros filtros a jogos em janela no Windows.|Apply FSR and other filters to windowed games on Windows.
+Sessões|Sessions
+Jogos jogados|Games played
+Mais jogados|Most played
+Tempo por plataforma|Playtime by platform
+Jornadas|Play history
+Outros sistemas clássicos|Other classic systems
+Nintendo (NES)|Nintendo (NES)
+Super Nintendo|Super Nintendo
+Vinho e âmbar|Wine and amber
+Menos de 1 min|Less than 1 min
+Definir status|Set status
+Filtrar por status|Filter by status
+Todos os status|All statuses
+Não jogado|Unplayed
+Quero jogar|Want to play
+Em pausa|On hold
+Zerado|Completed
+Abandonado|Dropped
+Preparar primeiro lançamento|Prepare first launch
+Confira os arquivos e os programas necessários antes de abrir o jogo.|Check the files and applications required to start the game.
+Verificar inicialização|Check launch setup
+Copiar relatório|Copy report
+Relatório copiado.|Report copied.
+Launcher de origem disponível|Source launcher available
+Arquivo do jogo disponível|Game file available
+Núcleo do RetroArch disponível|RetroArch core available
+Emulador disponível|Emulator available
+Steam disponível|Steam available
+Loja pronta para iniciar o jogo|Store ready to launch the game
+Executável disponível|Executable available
+Permissão de execução|Execute permission
+Ferramentas de desempenho configuradas disponíveis|Configured performance tools available
+Última falha de inicialização|Last launch failure
+O Windows indicou uma DLL ausente.|Windows reported a missing DLL.
+O jogo ou o programa de inicialização encerrou com erro.|The game or launcher exited with an error.
+Fazer backup ao fechar o jogo|Back up saves on game exit
+Último backup: {date}|Last backup: {date}
+Carregar histórico de backups|Load backup history
+Versão para restaurar|Version to restore
+Mais recente|Latest
+Versões encontradas: {count}|Versions found: {count}
+Este backup não está mais disponível.|This backup is no longer available.
+Já existe uma operação de saves em andamento.|A save operation is already running.
+Desempenho no Linux|Performance on Linux
+Use estes ajustes por padrão nos jogos locais iniciados pelo PeraGames. Cada jogo pode ter seus próprios ajustes.|Use these defaults for local games launched by PeraGames. Individual games can override them.
+Salvar desempenho|Save performance settings
+Ajustes de desempenho salvos.|Performance settings saved.
+Usar padrão global de desempenho|Use global performance defaults
+Perfis de mods|Mod profiles
+Perfil de inicialização|Launch profile
+Jogar original|Play original
+Nome do perfil|Profile name
+Argumentos do mod, um por linha|Mod arguments, one per line
+Salvar perfil|Save profile
+Novo perfil|New profile
+Excluir perfil|Delete profile
+Perfil de mod salvo.|Mod profile saved.
+Informe o nome do perfil e os argumentos do mod.|Enter a profile name and the mod arguments.
+Limite de perfis de mods atingido.|Mod profile limit reached.
+{hours} h {minutes} min|{hours} h {minutes} min
+{minutes} min|{minutes} min`.split('\n').map(line => line.split('|')));
 
   function languageFor(locale) {
     return /^pt(?:[-_]|$)/i.test(locale || 'pt-BR') ? 'pt-BR' : 'en';

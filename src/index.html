@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="theater.css">
   <script src="i18n.js" defer></script>
+  <script src="classic-systems.js" defer></script>
   <script src="renderer.js" defer></script>
 </head>
 <body>
@@ -31,6 +32,7 @@
       <button data-page="library">Biblioteca</button>
       <button data-page="stores">Lojas</button>
       <button data-page="emulators">Emuladores</button>
+      <button data-page="statistics">Estatísticas</button>
     </nav>
     <label class="search" id="header-search">
       <span aria-hidden="true" class="search-icon"></span>
@@ -75,27 +77,41 @@
       </div>
       <div class="section-head">
         <h2>Sua biblioteca</h2>
+        <div class="home-filters" role="group" aria-label="Filtrar sua biblioteca">
+          <button type="button" class="button outline" data-home-filter="all" aria-pressed="true">Todos</button>
+          <button type="button" class="button outline" data-home-filter="installed" aria-pressed="false">Instalados</button>
+          <button type="button" class="button outline" data-home-filter="favorites" aria-pressed="false">Favoritos</button>
+        </div>
         <button class="plain" id="all-games">Ver todos →</button>
       </div>
       <div id="quick-games" class="game-grid"></div>
     </section>
     <section id="library" aria-labelledby="library-title" hidden>
-      <div class="section-head library-tools">
-        <h1 id="library-title">Biblioteca de PC</h1>
-        <label class="favorite-filter"><input type="checkbox" id="favorites-only"> Favoritos</label>
-        <select id="library-origin-filter" aria-label="Origem dos jogos">
-          <option value="all">Todas as origens</option>
-        </select>
-        <select id="library-install-filter" aria-label="Estado da instalação" hidden>
-          <option value="all">Todos os jogos</option>
-          <option value="installed">Instalados</option>
-          <option value="uninstalled">Não instalados</option>
-        </select>
-        <button class="button" id="game-accounts" hidden>Contas de jogos</button>
-        <button class="button" id="refresh-games">Atualizar</button>
-        <button class="button primary" id="add-game">+ Adicionar jogo</button>
+      <div class="library-sticky">
+        <div class="section-head library-tools">
+          <h1 id="library-title">Biblioteca de PC</h1>
+          <label class="favorite-filter"><input type="checkbox" id="favorites-only"> Favoritos</label>
+          <select id="library-origin-filter" aria-label="Origem dos jogos">
+            <option value="all">Todas as origens</option>
+          </select>
+          <select id="library-install-filter" aria-label="Estado da instalação" hidden>
+            <option value="all">Todos os jogos</option>
+            <option value="installed">Instalados</option>
+            <option value="uninstalled">Não instalados</option>
+          </select>
+          <select id="library-status-filter" aria-label="Filtrar por status">
+            <option value="all">Todos os status</option>
+            <option value="unplayed">Não jogado</option><option value="wishlist">Quero jogar</option>
+            <option value="playing">Jogando</option><option value="paused">Em pausa</option>
+            <option value="completed">Zerado</option><option value="abandoned">Abandonado</option>
+          </select>
+          <button class="button" id="game-accounts" hidden>Contas de jogos</button>
+          <button class="button" id="library-import-open">Importar bibliotecas</button>
+          <button class="button" id="refresh-games">Atualizar</button>
+          <button class="button primary" id="add-game">+ Adicionar jogo</button>
+        </div>
+        <p id="library-game-count" role="status"></p>
       </div>
-      <p id="library-game-count" role="status"></p>
       <div id="all-game-cards" class="game-grid"></div>
     </section>
     <section id="emulator-library" aria-labelledby="emulator-library-title" hidden>
@@ -224,6 +240,47 @@
         <aside id="store-details" class="store-details" aria-label="Detalhes do aplicativo"></aside>
       </div>
     </section>
+    <section id="statistics" aria-labelledby="statistics-title" hidden>
+      <div class="section-head statistics-head">
+        <h1 id="statistics-title">Estatísticas</h1>
+        <div class="home-filters" role="group" aria-label="Filtrar período">
+          <button type="button" class="button outline" data-statistics-period="week" aria-pressed="false">Semana</button>
+          <button type="button" class="button outline" data-statistics-period="month" aria-pressed="true">Mês</button>
+          <button type="button" class="button outline" data-statistics-period="year" aria-pressed="false">Ano</button>
+          <button type="button" class="button outline" data-statistics-period="all" aria-pressed="false">Todo o período</button>
+        </div>
+        <div class="statistics-pager" id="statistics-pager" role="group" aria-label="Navegar por período">
+          <button type="button" class="button outline" id="statistics-prev" aria-label="Período anterior">‹</button>
+          <span id="statistics-range" aria-live="polite"></span>
+          <button type="button" class="button outline" id="statistics-next" aria-label="Próximo período">›</button>
+        </div>
+      </div>
+      <div id="statistics-empty" class="empty" hidden>
+        <p>Nenhuma sessão registrada neste período.</p>
+        <p>O tempo começa a ser registrado nos jogos que o PeraGames consegue acompanhar ao abrir.</p>
+      </div>
+      <div id="statistics-content" hidden>
+        <dl class="statistics-summary">
+          <div><dt>Tempo jogado</dt><dd id="statistics-time"></dd></div>
+          <div><dt>Sessões</dt><dd id="statistics-count"></dd></div>
+          <div><dt>Jogos jogados</dt><dd id="statistics-games"></dd></div>
+        </dl>
+        <div class="statistics-columns">
+          <section class="statistics-panel">
+            <h2>Mais jogados</h2>
+            <ol id="statistics-top"></ol>
+          </section>
+          <section class="statistics-panel">
+            <h2>Tempo por plataforma</h2>
+            <ol id="statistics-platforms"></ol>
+          </section>
+        </div>
+        <section class="statistics-panel">
+          <h2>Jornadas</h2>
+          <ul id="statistics-history"></ul>
+        </section>
+      </div>
+    </section>
   </main>
   <dialog id="feature-editor" aria-labelledby="feature-editor-title">
     <form id="feature-form">
@@ -250,9 +307,16 @@
     <div class="game-modal-heading">
       <img id="game-backdrop" alt="" hidden>
       <div class="modal-head-copy">
-        <p id="game-platform"></p>
+      <p id="game-platform"></p>
+      <p id="game-playtime" hidden></p>
         <h2 id="game-title"></h2>
         <div class="actions">
+          <select id="game-status" aria-label="Definir status" class="game-status-select">
+            <option value="">Definir status</option>
+            <option value="unplayed">Não jogado</option><option value="wishlist">Quero jogar</option>
+            <option value="playing">Jogando</option><option value="paused">Em pausa</option>
+            <option value="completed">Zerado</option><option value="abandoned">Abandonado</option>
+          </select>
           <button class="button primary" id="game-play">▶ Jogar</button>
           <button class="button outline" id="game-favorite" type="button" aria-pressed="false">☆ Favoritar</button>
           <button class="button outline" id="game-recomp" type="button" aria-pressed="false" hidden>Marcar como Recomp</button>
@@ -350,6 +414,65 @@
           <button class="plain" type="button" id="grid-settings-link">Configurar SteamGridDB</button>
           <label>Sinopse personalizada <textarea id="game-description" rows="4" maxlength="2000"></textarea></label>
           <button class="button" id="game-save-info">Salvar sinopse</button>
+        </details>
+        <details id="game-saves" hidden>
+          <summary>Saves e backups</summary>
+          <p>Use o Ludusavi para encontrar os saves deste jogo e guardar cópias locais.</p>
+          <label class="tv-check" id="game-auto-backup-option">
+            <input id="game-auto-backup" type="checkbox"> Fazer backup ao fechar o jogo
+          </label>
+          <p id="game-last-backup" role="status" hidden></p>
+          <div class="actions">
+            <button type="button" class="button" id="game-saves-versions">Carregar histórico de backups</button>
+            <label>Versão para restaurar <select id="game-saves-version"><option value="">Mais recente</option></select></label>
+          </div>
+          <div class="actions">
+            <button type="button" class="button" id="game-saves-backup">Prévia do backup</button>
+            <button type="button" class="button" id="game-saves-restore">Prévia da restauração</button>
+            <button type="button" class="plain" id="game-saves-link">Vincular Ludusavi</button>
+            <button type="button" class="plain" id="game-saves-site">Baixar Ludusavi</button>
+          </div>
+          <p id="game-saves-status" role="status"></p>
+          <ul id="game-saves-entries"></ul>
+          <button type="button" class="button primary" id="game-saves-apply" hidden></button>
+        </details>
+        <details id="game-preparation" hidden>
+          <summary>Preparar primeiro lançamento</summary>
+          <p>Confira os arquivos e os programas necessários antes de abrir o jogo.</p>
+          <div class="actions">
+            <button type="button" class="button" id="game-prepare">Verificar inicialização</button>
+            <button type="button" class="button" id="game-prepare-copy" disabled>Copiar relatório</button>
+          </div>
+          <pre id="game-prepare-report" aria-live="polite" hidden></pre>
+        </details>
+        <details id="game-performance" hidden>
+          <summary>Desempenho e FSR</summary>
+          <div id="game-performance-linux" hidden>
+            <p>Configure resolução, limite de FPS e FSR 1.0 na inicialização com Gamescope.</p>
+            <button type="button" class="button" id="game-performance-setup">Configurar Gamescope</button>
+          </div>
+          <div id="game-performance-windows" hidden>
+            <p>Use o FSR do próprio jogo quando disponível. O Magpie também pode aplicar FSR à imagem de um jogo em janela.</p>
+            <div class="actions">
+              <button type="button" class="button" id="game-magpie-open">Abrir Magpie</button>
+              <button type="button" class="button" id="game-magpie-link">Vincular Magpie</button>
+              <button type="button" class="plain" id="game-magpie-download">Baixar Magpie</button>
+            </div>
+          </div>
+        </details>
+        <details id="game-mod-profiles" hidden>
+          <summary>Perfis de mods</summary>
+          <p>Escolha o perfil usado pelo botão Jogar. Os perfis adicionam argumentos de inicialização para mods que o jogo já aceita.</p>
+          <label>Perfil de inicialização <select id="game-mod-select"><option value="">Jogar original</option></select></label>
+          <form id="game-mod-form">
+            <label>Nome do perfil <input id="game-mod-name" maxlength="60" required></label>
+            <label>Argumentos do mod, um por linha <textarea id="game-mod-args" rows="3" maxlength="2048" required></textarea></label>
+            <div class="actions">
+              <button type="submit" class="button" id="game-mod-save">Salvar perfil</button>
+              <button type="button" class="plain" id="game-mod-new">Novo perfil</button>
+              <button type="button" class="plain" id="game-mod-remove" hidden>Excluir perfil</button>
+            </div>
+          </form>
         </details>
         <p id="game-launch-feedback" role="status" hidden></p>
         <p id="game-feedback" role="status" hidden></p>
@@ -479,10 +602,24 @@
           <label>Argumentos de inicialização (um por linha)
             <textarea id="game-setup-args" rows="2" maxlength="2048"></textarea>
           </label>
+          <label class="tv-check"><input type="checkbox" id="game-setup-performance-inherit"> Usar padrão global de desempenho</label>
+          <fieldset class="performance-controls" id="game-setup-performance-controls">
           <div class="actions">
             <label class="favorite-filter"><input type="checkbox" id="game-setup-mangohud"> MangoHud</label>
             <label class="favorite-filter"><input type="checkbox" id="game-setup-gamemode"> GameMode</label>
           </div>
+          <details>
+            <summary>Desempenho com Gamescope</summary>
+            <label class="tv-check"><input type="checkbox" id="game-setup-gamescope"> Ativar Gamescope para este jogo</label>
+            <fieldset class="gamescope-options" id="game-setup-gamescope-options" disabled>
+              <label>Resolução do jogo <select id="game-setup-gamescope-input"><option value="0">Automática</option><option value="720">1280 × 720</option><option value="900">1600 × 900</option><option value="1080">1920 × 1080</option><option value="1440">2560 × 1440</option><option value="2160">3840 × 2160</option></select></label>
+              <label>Resolução de saída <select id="game-setup-gamescope-output"><option value="0">Automática</option><option value="720">1280 × 720</option><option value="900">1600 × 900</option><option value="1080">1920 × 1080</option><option value="1440">2560 × 1440</option><option value="2160">3840 × 2160</option></select></label>
+              <label>Limite de FPS <select id="game-setup-gamescope-fps"><option value="0">Sem limite</option><option>30</option><option>40</option><option>60</option><option>90</option><option>120</option><option>144</option></select></label>
+              <label>Filtro de escala <select id="game-setup-gamescope-filter"><option value="linear">Padrão</option><option value="fsr">AMD FSR 1.0</option></select></label>
+              <label class="tv-check"><input type="checkbox" id="game-setup-gamescope-grab"> Manter cursor na janela</label>
+            </fieldset>
+          </details>
+          </fieldset>
         </div>
       </div>
       <p id="game-setup-status" role="status"></p>
@@ -518,23 +655,53 @@
     <button type="button" id="proton-catalog-official" class="button">Abrir downloads oficiais</button>
   </dialog>
   <dialog id="preferences-dialog" aria-labelledby="preferences-title">
-    <div class="section-head">
-      <h2 id="preferences-title">Configurações</h2>
+    <div class="section-head preferences-header">
+      <div class="preferences-brand">
+        <span class="brand-pear" aria-hidden="true"></span>
+        <h2 id="preferences-title">Configurações</h2>
+      </div>
       <button type="button" class="button" id="preferences-close" aria-label="Fechar configurações">×</button>
     </div>
     <div class="preferences-layout">
       <div class="preferences-menu" role="group" aria-label="Configurações">
+        <button class="button" data-settings="appearance"><svg aria-hidden="true"><use href="#tv-icon-appearance"></use></svg><span>Aparência</span></button>
         <button class="button" data-settings="accounts"><svg aria-hidden="true"><use href="#tv-icon-store"></use></svg><span>Contas de jogos</span></button>
+        <button class="button" data-settings="import"><svg aria-hidden="true"><use href="#tv-icon-downloads"></use></svg><span>Importar bibliotecas</span></button>
         <button class="button" data-settings="downloads"><span class="settings-icon" aria-hidden="true">↓</span><span>Downloads</span></button>
-        <button class="button" data-settings="appearance"><svg aria-hidden="true"><use href="#tv-icon-appearance"></use></svg><span>Aparência e acessibilidade</span></button>
         <button class="button" data-settings="installation"><svg aria-hidden="true"><use href="#tv-icon-startup"></use></svg><span>Instalação</span></button>
         <button class="button" data-settings="integrations"><svg aria-hidden="true"><use href="#tv-icon-pc"></use></svg><span>Integrações</span></button>
+        <button class="button" data-settings="performance" hidden><svg aria-hidden="true"><use href="#tv-icon-pc"></use></svg><span>Desempenho</span></button>
         <button class="button" data-settings="diagnostics"><span class="settings-icon" aria-hidden="true">ⓘ</span><span>Diagnóstico</span></button>
       </div>
-      <div>
+      <div class="preferences-content">
         <section id="prefs-accounts" hidden>
           <h3>Contas de jogos</h3>
           <div id="prefs-account-options"></div>
+        </section>
+        <section id="prefs-import" hidden>
+          <h3>Importar bibliotecas</h3>
+          <div class="preferences-panel">
+            <label>Launcher de origem
+              <select id="import-launcher">
+                <option value="heroic">Heroic</option>
+                <option value="lutris">Lutris (Linux)</option>
+                <option value="faugus">Faugus Launcher (Linux)</option>
+              </select>
+            </label>
+            <p>Importe jogos instalados. Eles continuam usando as configurações e a instalação do launcher de origem.</p>
+            <div class="actions">
+              <button type="button" class="button" id="import-scan">Procurar biblioteca</button>
+              <button type="button" class="plain" id="import-folder">Escolher pasta de dados</button>
+              <button type="button" class="plain" id="import-link-heroic">Vincular executável do Heroic</button>
+            </div>
+          </div>
+          <p id="import-status" role="status"></p>
+          <details id="import-diagnostics" hidden>
+            <summary>Pastas verificadas</summary>
+            <ul id="import-checked-paths"></ul>
+          </details>
+          <div id="import-games" class="import-games" hidden></div>
+          <button type="button" class="button primary" id="import-apply" hidden>Importar selecionados</button>
         </section>
         <section id="prefs-downloads" hidden>
           <div class="section-head"><h3>Downloads</h3><button class="button" id="prefs-steam-downloads">Abrir downloads da Steam ↗</button></div>
@@ -550,14 +717,30 @@
         </section>
         <section id="prefs-appearance" hidden>
           <h3>Aparência e acessibilidade</h3>
+          <div class="preferences-panel">
+            <h4>Paleta de cores</h4>
+            <div class="palette-options preferences-palettes">
+              <button type="button" class="button" data-scheme="amber"><span aria-hidden="true"></span>Vinho e âmbar</button>
+              <button type="button" class="button" data-scheme="ocean"><span aria-hidden="true"></span>Azul oceano</button>
+              <button type="button" class="button" data-scheme="violet"><span aria-hidden="true"></span>Violeta</button>
+              <button type="button" class="button" data-scheme="forest"><span aria-hidden="true"></span>Verde floresta</button>
+            </div>
+          </div>
           <form id="prefs-form">
-            <label>Idioma <select id="prefs-locale"><option value="system">Idioma do sistema</option><option value="pt-BR">Português (Brasil)</option><option value="en">English</option></select></label>
-            <label>Zoom da interface <output id="prefs-zoom-value">100%</output><input id="prefs-zoom" type="range" min="60" max="200" step="5" value="100"></label>
-            <button class="plain" type="button" id="prefs-zoom-reset">Restaurar zoom de 100%</button>
-            <label class="tv-check"><input id="prefs-motion" type="checkbox"> Reduzir animações</label>
-            <label class="tv-check"><input id="prefs-titles" type="checkbox"> Sempre mostrar títulos na biblioteca</label>
-            <label class="tv-check"><input id="prefs-color" type="checkbox"> Capas coloridas para jogos não instalados</label>
-            <button class="button primary" id="prefs-save">Salvar</button>
+            <div class="preferences-panel">
+              <label class="preferences-row" for="prefs-locale"><span>Idioma</span><select id="prefs-locale"><option value="system">Idioma do sistema</option><option value="pt-BR">Português (Brasil)</option><option value="en">English</option></select></label>
+              <div class="preferences-zoom">
+                <label for="prefs-zoom"><span>Zoom da interface</span><output for="prefs-zoom" id="prefs-zoom-value">100%</output></label>
+                <input id="prefs-zoom" type="range" min="60" max="200" step="5" value="100">
+                <button class="plain" type="button" id="prefs-zoom-reset">Restaurar zoom de 100%</button>
+              </div>
+            </div>
+            <div class="preferences-panel">
+              <label class="preferences-row preferences-toggle"><span>Reduzir animações</span><input id="prefs-motion" type="checkbox" role="switch"></label>
+              <label class="preferences-row preferences-toggle"><span>Sempre mostrar títulos na biblioteca</span><input id="prefs-titles" type="checkbox" role="switch"></label>
+              <label class="preferences-row preferences-toggle"><span>Capas coloridas para jogos não instalados</span><input id="prefs-color" type="checkbox" role="switch"></label>
+            </div>
+            <div class="preferences-actions"><button class="button primary" id="prefs-save">Salvar</button></div>
           </form>
         </section>
         <section id="prefs-installation" hidden>
@@ -569,7 +752,9 @@
           </div>
         </section>
         <section id="prefs-integrations" hidden>
-          <h3>SteamGridDB</h3>
+          <h3>Integrações</h3>
+          <div class="preferences-panel">
+          <h4>SteamGridDB</h4>
           <ol class="grid-key-steps">
             <li>Clique em Obter chave no SteamGridDB e entre com sua conta Steam.</li>
             <li>Nas preferências do SteamGridDB, abra API. Clique em Generate API Key e copie a chave exibida.</li>
@@ -583,6 +768,47 @@
               <button type="button" class="button" id="grid-remove" hidden>Remover chave</button>
               <button type="button" class="plain" id="grid-preferences">Obter chave no SteamGridDB ↗</button>
             </div>
+          </form>
+          </div>
+          <div class="preferences-panel">
+            <h4>Discord Rich Presence</h4>
+            <p>Mostra o jogo e o tempo de sessão no Discord para os jogos que o PeraGames consegue acompanhar.</p>
+            <form id="discord-presence-form">
+              <label>ID do aplicativo Discord <input id="discord-application-id" type="text" inputmode="numeric" pattern="[1-9][0-9]{16,19}" maxlength="20" autocomplete="off"></label>
+              <label>Modo de atividade
+                <select id="discord-presence-mode"><option value="automatic">Jogos automaticamente</option><option value="manual">Status personalizado</option></select>
+              </label>
+              <fieldset id="discord-manual-options" hidden disabled>
+                <legend>Status personalizado</legend>
+                <label>Tipo de atividade
+                  <select id="discord-activity-type"><option value="0">Jogando</option><option value="2">Escutando</option><option value="3">Assistindo</option><option value="5">Competindo</option></select>
+                </label>
+                <label>O que você está fazendo? <input id="discord-activity-title" maxlength="128"></label>
+                <label>Detalhe adicional (opcional) <input id="discord-activity-state" maxlength="128"></label>
+              </fieldset>
+              <div class="actions">
+                <button type="submit" class="button" id="discord-presence-save">Salvar</button>
+                <button type="button" class="button" id="discord-presence-off">Desativar</button>
+                <button type="button" class="plain" id="discord-portal">Abrir portal do Discord</button>
+              </div>
+            </form>
+            <p id="discord-presence-status" role="status"></p>
+          </div>
+        </section>
+        <section id="prefs-performance" hidden>
+          <h3>Desempenho no Linux</h3>
+          <p>Use estes ajustes por padrão nos jogos locais iniciados pelo PeraGames. Cada jogo pode ter seus próprios ajustes.</p>
+          <form id="performance-form">
+            <label class="tv-check"><input type="checkbox" id="performance-mangohud"> MangoHud</label>
+            <label class="tv-check"><input type="checkbox" id="performance-gamemode"> GameMode</label>
+            <label class="tv-check"><input type="checkbox" id="performance-gamescope"> Gamescope</label>
+            <fieldset class="gamescope-options" id="performance-gamescope-options" disabled>
+              <label>Limite de FPS <select id="performance-fps"><option value="0">Sem limite</option><option>30</option><option>40</option><option>60</option><option>90</option><option>120</option><option>144</option></select></label>
+              <label>Filtro de escala <select id="performance-filter"><option value="linear">Padrão</option><option value="fsr">AMD FSR 1.0</option></select></label>
+              <label>Resolução do jogo <select id="performance-input"><option value="0">Automática</option><option value="720">1280 × 720</option><option value="900">1600 × 900</option><option value="1080">1920 × 1080</option><option value="1440">2560 × 1440</option><option value="2160">3840 × 2160</option></select></label>
+              <label>Resolução de saída <select id="performance-output"><option value="0">Automática</option><option value="720">1280 × 720</option><option value="900">1600 × 900</option><option value="1080">1920 × 1080</option><option value="1440">2560 × 1440</option><option value="2160">3840 × 2160</option></select></label>
+            </fieldset>
+            <button type="submit" class="button primary" id="performance-save">Salvar desempenho</button>
           </form>
         </section>
         <section id="prefs-diagnostics" hidden>
