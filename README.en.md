@@ -74,7 +74,6 @@ For **EA app**, **Battle.net**, and **Ubisoft Connect** on Linux, open the store
 
 To configure SteamGridDB, open **Settings → Integrations → Get a key from SteamGridDB** and sign in with Steam. In SteamGridDB preferences, open **API**, select **Generate API Key**, and copy the key. Return to PeraGames, paste it into **SteamGridDB API key**, and select **Save key**.
 
-| | |
 | **Wine and Amber · Original palette** | **Ocean Blue · Alternate palette** |
 | --- | --- |
 | ![Home in Wine and Amber](docs/screenshots/home-wine-amber.png) | ![Home in Ocean Blue](docs/screenshots/home-ocean-blue.png) |
