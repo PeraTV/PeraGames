@@ -71,6 +71,13 @@ const officialMarks = {
 };
 const consoleMarks = Object.fromEntries(['dolphin', 'pcsx2', 'ppsspp', 'retroarch', 'rpcs3', 'shadps4', 'xemu', 'xenia']
   .map(id => [id, 'assets/icons/' + id + (['rpcs3', 'shadps4', 'xemu'].includes(id) ? '.svg' : '.png')]));
+const platformMarks = Object.fromEntries(['wii', 'gamecube', 'nes', 'snes', 'gb', 'gbc', 'gba', 'n64', 'nds',
+  'megadrive', 'mastersystem', 'gamegear', 'pcengine'].map(id => [id, 'assets/systems/' + id + '.svg']));
+Object.assign(platformMarks, {
+  atari2600: 'https://upload.wikimedia.org/wikipedia/commons/a/a2/Atari2600logo.svg',
+  neogeopocket: 'https://upload.wikimedia.org/wikipedia/commons/3/35/Neo_Geo_Pocket_logo.svg',
+  wonderswan: 'https://upload.wikimedia.org/wikipedia/commons/c/cd/WonderSwan_logo.svg'
+});
 const systems = [
   ['wii', 'Nintendo Wii', 'Dolphin', 'dolphin', 'theme-wii', 'Wii.svg'],
   ['gamecube', 'Nintendo GameCube', 'Dolphin', 'dolphin', 'theme-gamecube', 'Nintendo_GameCube_symbol_logo.svg'],
@@ -80,7 +87,8 @@ const systems = [
   ['shadps4', 'PlayStation 4', 'shadPS4', 'shadps4', 'theme-steam'],
   ['xemu', 'Xbox', 'xemu', 'xemu', 'theme-arcade'],
   ['xenia', 'Xbox 360', 'Xenia', 'xenia', 'theme-arcade'],
-  ['retroarch', 'Sistemas clássicos', 'RetroArch', 'retroarch', 'theme-arcade']
+  ...window.peraClassicSystems.map(([id, name]) => [id, name, 'RetroArch', 'retroarch', 'theme-arcade']),
+  ['retroarch', 'Outros sistemas clássicos', 'RetroArch', 'retroarch', 'theme-arcade']
 ];
 const androidSystem = ['android', 'Android', 'Atalhos de jogos', 'android', 'theme-arcade', 'Android robot.svg'];
 let state = { games: [], roms: [], stores: [], featured: null, platform: '' };
@@ -281,6 +289,7 @@ function gameCard(game) {
 
   const info = el('div', 'game-info');
   info.append(el('h3', '', game.name), el('p', '', gameSource(game)));
+  appendProgressLabel(info, game);
   const actions = el('div', 'actions');
   const play = button(t('▶ Jogar'), node => playFromButton(node, game.id), 'button primary');
   const favorite = button(game.favorite ? '★' : '☆', node => perform(node, () => api.favorite(game.id)), 'button');
@@ -297,12 +306,14 @@ function gameCard(game) {
   }
   info.append(actions);
   card.append(art, info);
+  appendProtonBadge(card, game);
   return card;
 }
 
 const canInstallStoreGame = game => state.platform !== 'darwin' || game.provider !== 'amazon';
 const storeInstallLabel = game => game.provider === 'steam' ? 'Instalar pela Steam' : 'Instalar jogo';
 const libraryOrigins = { steam: 'Steam', epic: 'Epic Games', gog: 'GOG', amazon: 'Amazon Games',
+  heroic: 'Heroic', lutris: 'Lutris', faugus: 'Faugus Launcher',
   'steam-shortcut': 'Atalhos não Steam', recomp: 'Jogos Recomp', exe: 'Arquivos EXE', local: 'Jogos locais' };
 
 function storeLibraryCard(game) {
@@ -316,6 +327,7 @@ function storeLibraryCard(game) {
   }
   const info = el('div', 'game-info');
   info.append(el('h3', '', game.name), el('p', '', source + ' · ' + t('Não instalado')));
+  appendProgressLabel(info, game);
   const install = button(t(storeInstallLabel(game)), async node => {
     node.textContent = t(game.provider === 'steam' ? 'Abrindo a Steam.' : 'Instalando…');
     await perform(node, async () => {
@@ -323,13 +335,22 @@ function storeLibraryCard(game) {
     });
     if (node.isConnected) node.textContent = t(storeInstallLabel(game));
   }, 'button primary');
-  if (canInstallStoreGame(game)) info.append(install);
+  if (canInstallStoreGame(game)) {
+    const actions = el('div', 'actions');
+    actions.append(install);
+    info.append(actions);
+  }
   card.append(art, info);
+  appendProtonBadge(card, game);
   return card;
 }
 
 function fillGames(id, games, filtered, storeGames = []) {
   const grid = byId(id);
+  for (const badge of grid.querySelectorAll('.game-proton-badge')) {
+    protonBadgeObserver.unobserve(badge);
+    pendingProtonBadges.delete(badge);
+  }
   grid.replaceChildren(...games.map(gameCard), ...storeGames.map(storeLibraryCard));
   if (games.length || storeGames.length) return;
   const romLibrary = id === 'rom-game-cards';
@@ -342,6 +363,40 @@ function fillGames(id, games, filtered, storeGames = []) {
     empty.append(button(t('Adicionar jogo'), addGameFromLibrary, 'button primary'));
   }
   grid.append(empty);
+}
+
+const progressLabels = { unplayed: 'Não jogado', wishlist: 'Quero jogar', playing: 'Jogando',
+  paused: 'Em pausa', completed: 'Zerado', abandoned: 'Abandonado' };
+let editingModProfile;
+
+function appendProgressLabel(info, game) {
+  const key = game.gameStatus;
+  if (!key || key === 'unplayed' || !Object.hasOwn(progressLabels, key)) return;
+  const label = el('span', 'game-progress-label', t(progressLabels[key]));
+  label.dataset.progress = key;
+  info.querySelector('p').append(' ', label);
+}
+
+function renderGameProgress(game) {
+  const selector = byId('game-status');
+  selector.value = game.gameStatus || '';
+  selector.dataset.progress = selector.value;
+}
+
+function renderModProfiles(game) {
+  byId('game-mod-profiles').hidden = !game.canUseModProfiles;
+  if (!game.canUseModProfiles) return;
+  const select = byId('game-mod-select');
+  select.replaceChildren(new Option(t('Jogar original'), ''), ...(game.mods?.items || [])
+    .map(profile => new Option(profile.name, profile.id)));
+  select.value = game.mods?.active || '';
+}
+
+function editModProfile(profile) {
+  editingModProfile = profile?.id;
+  byId('game-mod-name').value = profile?.name || '';
+  byId('game-mod-args').value = profile?.args.join('\n') || '';
+  byId('game-mod-remove').hidden = !profile;
 }
 
 function featuredGame(id) {
@@ -366,12 +421,84 @@ function storeIcon(item) {
   return image;
 }
 
+function systemLogo(system, emulator) {
+  if (!platformMarks[system]) return storeIcon({ id: emulator });
+  const image = el('img', 'platform-logo');
+  image.alt = '';
+  image.referrerPolicy = 'no-referrer';
+  setArt(image, [platformMarks[system]]);
+  return image;
+}
+
 let previewStoreGame;
 let compatibilityView;
 let gridView;
 const compatibilityTiers = {
   native: 'Nativo', platinum: 'Platina', gold: 'Ouro', silver: 'Prata', bronze: 'Bronze', borked: 'Não roda'
 };
+const pendingProtonBadges = new Set();
+const protonBadgeCache = new Map();
+let protonBadgeRequests = 0;
+const protonBadgeObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    protonBadgeObserver.unobserve(entry.target);
+    pendingProtonBadges.add(entry.target);
+  }
+  loadVisibleProtonBadges();
+});
+
+function appendProtonBadge(card, game) {
+  const id = game.appId || (game.provider === 'steam' ? game.id : undefined) ||
+    /^https:\/\/store\.steampowered\.com\/app\/(\d{1,10})\/$/.exec(game.info?.url || '')?.[1];
+  if (game.emulator || !/^\d{1,10}$/.test(String(id ?? ''))) return;
+  const badge = button('ProtonDB', node => perform(node, () => api.gameCompatibilityLink(id)), 'game-proton-badge');
+  badge.dataset.compatibilityId = id;
+  badge.dataset.gameId = game.id;
+  badge.dataset.gameProvider = game.provider || '';
+  badge.title = t('Compatibilidade no Linux (ProtonDB)');
+  card.append(badge);
+  const cached = protonBadgeCache.get(String(id));
+  if (cached?.expires > Date.now()) updateProtonBadge(badge, cached.result);
+  else protonBadgeObserver.observe(badge);
+}
+
+function updateProtonBadge(badge, result) {
+  const tier = result?.tier;
+  if (tier && Object.hasOwn(compatibilityTiers, tier)) {
+    badge.dataset.tier = tier;
+    badge.textContent = t(compatibilityTiers[tier]);
+    badge.title = t('Compatibilidade no Linux (ProtonDB)') + ' · ' + badge.textContent;
+  } else if (result?.status === 'unrated') {
+    badge.textContent = t('Sem classificação');
+    badge.title = t('Ainda não há uma classificação no ProtonDB.');
+  } else {
+    badge.title = t('A consulta de compatibilidade está indisponível no momento.');
+  }
+}
+
+function loadVisibleProtonBadges() {
+  while (protonBadgeRequests < 3 && pendingProtonBadges.size) {
+    const badge = pendingProtonBadges.values().next().value;
+    pendingProtonBadges.delete(badge);
+    if (!badge.isConnected) continue;
+    const { compatibilityId, gameId, gameProvider } = badge.dataset;
+    const cached = protonBadgeCache.get(compatibilityId);
+    if (cached?.expires > Date.now()) {
+      updateProtonBadge(badge, cached.result);
+      continue;
+    }
+    protonBadgeRequests++;
+    api.gameCompatibility({ id: gameId, provider: gameProvider, knownOnly: true })
+      .catch(() => ({ status: 'unavailable' }))
+      .then(result => {
+        if (protonBadgeCache.size >= 250) protonBadgeCache.delete(protonBadgeCache.keys().next().value);
+        protonBadgeCache.set(compatibilityId, { result, expires: Date.now() + (result.status === 'rated' ? 1800000 : 60000) });
+        if (badge.isConnected) updateProtonBadge(badge, result);
+      })
+      .finally(() => { protonBadgeRequests--; loadVisibleProtonBadges(); });
+  }
+}
 
 function renderCompatibility(game) {
   const indicator = byId('game-compatibility');
@@ -451,6 +578,9 @@ function renderGameDetails() {
   favorite.setAttribute('aria-pressed', String(Boolean(game.favorite)));
   favorite.textContent = game.favorite ? t('★ Remover dos favoritos') : t('☆ Favoritar');
   byId('game-platform').textContent = [gameSource(game), game.discId].filter(Boolean).join(' · ');
+  renderGameProgress(game);
+  renderModProfiles(game);
+  renderGamePlayTime(game.id);
   byId('game-summary').textContent = info.customDescription || info.description || t('A sinopse aparece aqui após a busca ou quando você adicionar uma.');
   const facts = byId('game-facts');
   const labels = [['Biblioteca', gameSource(game)], ['Gêneros', info.genres], ['Lançamento', info.date], ['Desenvolvedora', info.developer]];
@@ -486,6 +616,14 @@ function renderGameDetails() {
   byId('game-online-cover').hidden = Boolean(previewStoreGame);
   byId('game-favorite').hidden = Boolean(previewStoreGame);
   byId('game-customize').hidden = Boolean(previewStoreGame);
+  byId('game-saves').hidden = Boolean(previewStoreGame || game.emulator || !['win32', 'linux'].includes(state.platform));
+  renderGameSavePreferences(game);
+  byId('game-preparation').hidden = Boolean(previewStoreGame);
+  const windowsUpscaling = !previewStoreGame && state.platform === 'win32';
+  const linuxUpscaling = !previewStoreGame && Boolean(game.canEditSetup);
+  byId('game-performance').hidden = !windowsUpscaling && !linuxUpscaling;
+  byId('game-performance-windows').hidden = !windowsUpscaling;
+  byId('game-performance-linux').hidden = !linuxUpscaling;
   byId('game-play').textContent = t(previewStoreGame ? storeInstallLabel(previewStoreGame) : '▶ Jogar');
   byId('game-play').hidden = Boolean(previewStoreGame && !canInstallStoreGame(previewStoreGame));
   renderCompatibility(game);
@@ -683,6 +821,18 @@ function showGameDetails(game) {
   byId('game-query').value = game.name;
   byId('game-description').value = game.info?.customDescription || '';
   byId('game-customize').open = false;
+  byId('game-saves').open = false;
+  byId('game-preparation').open = false;
+  byId('game-prepare-report').hidden = true;
+  byId('game-prepare-report').textContent = '';
+  byId('game-prepare-copy').disabled = true;
+  byId('game-saves-version').replaceChildren(new Option(t('Mais recente'), ''));
+  byId('game-performance').open = false;
+  byId('game-mod-profiles').open = false;
+  editModProfile(game.mods?.items.find(profile => profile.id === game.mods.active));
+  byId('game-saves-status').textContent = '';
+  byId('game-saves-entries').replaceChildren();
+  byId('game-saves-apply').hidden = true;
   byId('grid-key').value = '';
   byId('game-proton').open = false;
   const protonVersion = byId('proton-version');
@@ -774,6 +924,14 @@ function openGameSetup(id, storeId) {
     byId('game-setup-args').value = setup.argumentsText || '';
     byId('game-setup-mangohud').checked = Boolean(setup.mangoHud);
     byId('game-setup-gamemode').checked = Boolean(setup.gameMode);
+    byId('game-setup-performance-inherit').checked = setup.inheritPerformance;
+    byId('game-setup-performance-controls').disabled = setup.inheritPerformance;
+    byId('game-setup-gamescope').checked = Boolean(setup.gamescope?.enabled);
+    byId('game-setup-gamescope-grab').checked = Boolean(setup.gamescope?.grabCursor);
+    byId('game-setup-gamescope-options').disabled = !setup.gamescope?.enabled;
+    for (const field of ['input', 'output', 'fps', 'filter']) {
+      byId('game-setup-gamescope-' + field).value = setup.gamescope?.[field] ?? (field === 'filter' ? 'linear' : '0');
+    }
     return setup;
   });
 }
@@ -782,7 +940,8 @@ function highlightGames() {
   const source = homePrefs.source;
   if (source === 'pc') return orderedGames();
   const roms = state.roms || [];
-  return orderedGames(source === 'all' ? [...state.games, ...roms] : roms.filter(game => systemOf(game) === source));
+  return orderedGames(source === 'all' ? [...state.games, ...roms] :
+    roms.filter(game => source === 'retroarch' ? game.emulator === 'retroarch' : systemOf(game) === source));
 }
 
 function saveHomeHighlight(prefs) {
@@ -1090,6 +1249,10 @@ function renderCatalog() {
   document.querySelector('.market').classList.toggle('without-details', !current);
 }
 
+let homeFilter = 'all';
+let statisticsPeriod = 'month';
+let statisticsOffset = 0;
+
 function render() {
   clearInterval(homeRotation);
   byId('game-accounts').hidden = false;
@@ -1107,11 +1270,12 @@ function render() {
     if (nav.dataset.page === page) nav.setAttribute('aria-current', 'page');
     else nav.removeAttribute('aria-current');
   }
-  byId('header-search').hidden = catalog;
+  byId('header-search').hidden = catalog || page === 'statistics';
   byId('catalog-actions').hidden = !catalog;
   byId('home').hidden = page !== 'home';
   byId('library').hidden = page !== 'library';
   byId('emulator-library').hidden = page !== 'emulators';
+  byId('statistics').hidden = page !== 'statistics';
   byId('catalog').hidden = !catalog;
   if (catalog) {
     renderCatalog();
@@ -1119,6 +1283,10 @@ function render() {
   }
   if (page === 'emulators') {
     renderRoms();
+    return;
+  }
+  if (page === 'statistics') {
+    renderStatistics();
     return;
   }
   const query = byId('search').value;
@@ -1129,11 +1297,87 @@ function render() {
     renderHero();
     const searching = Boolean(query.trim());
     const favorites = games.filter(game => game.favorite);
-    const recent = games.filter(game => !game.favorite).slice(0, Math.max(0, 5 - favorites.length));
-    fillGames('quick-games', searching ? games : [...favorites, ...recent], searching);
+    const recent = games.filter(game => !game.favorite);
+    const installed = homeFilter === 'favorites' ? favorites :
+      searching ? games : [...favorites, ...recent.slice(0, Math.max(0, 5 - favorites.length))];
+    const available = homeFilter === 'all'
+      ? availableStoreGames().filter(game => matches(game.name, query)) : [];
+    fillGames('quick-games', installed, searching || homeFilter !== 'all',
+      searching ? available : available.slice(0, Math.max(0, 5 - installed.length)));
   } else {
     renderPcLibrary(games, query, onlyFavorites);
   }
+}
+
+function statisticsRange(today, period, offset) {
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  if (period === 'year') return [new Date(year + offset, 0, 1), new Date(year + offset + 1, 0, 1)];
+  if (period === 'month') return [new Date(year, month + offset, 1), new Date(year, month + offset + 1, 1)];
+  const monday = today.getDate() - (today.getDay() + 6) % 7 + offset * 7;
+  return [new Date(year, month, monday), new Date(year, month, monday + 7)];
+}
+
+function formatPlayTime(milliseconds) {
+  const minutes = Math.floor(milliseconds / 60000);
+  if (!minutes) return t('Menos de 1 min');
+  const hours = Math.floor(minutes / 60);
+  return hours ? t('{hours} h {minutes} min', { hours, minutes: minutes % 60 }) : t('{minutes} min', { minutes });
+}
+
+function renderGamePlayTime(id) {
+  const total = (state.sessions || []).reduce((sum, session) =>
+    session?.id === id && Number.isFinite(session.started) && Number.isFinite(session.ended)
+      ? sum + Math.max(0, session.ended - session.started) : sum, 0);
+  const label = byId('game-playtime');
+  label.hidden = !total;
+  label.textContent = total ? t('Tempo jogado: {time}', { time: formatPlayTime(total) }) : '';
+}
+
+function renderStatistics() {
+  const all = statisticsPeriod === 'all';
+  const [start, end] = all ? [-Infinity, Infinity] : statisticsRange(new Date(), statisticsPeriod, statisticsOffset);
+  const locale = document.documentElement.lang;
+  const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium' });
+  const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  byId('statistics-pager').hidden = all;
+  byId('statistics-next').disabled = statisticsOffset === 0;
+  if (!all) {
+    const periodOptions = statisticsPeriod === 'year' ? { year: 'numeric' } : { month: 'long', year: 'numeric' };
+    byId('statistics-range').textContent = statisticsPeriod === 'week' ? day.formatRange(start, new Date(+end - 1))
+      : new Intl.DateTimeFormat(locale, periodOptions).format(start);
+  }
+  const sessions = (state.sessions || []).flatMap(session => {
+    if (!session || !Number.isFinite(session.started) || !Number.isFinite(session.ended)) return [];
+    const duration = Math.min(+end, session.ended) - Math.max(+start, session.started);
+    return duration > 0 ? [{ ...session, duration }] : [];
+  }).sort((a, b) => b.started - a.started);
+  byId('statistics-empty').hidden = Boolean(sessions.length);
+  byId('statistics-content').hidden = !sessions.length;
+  if (!sessions.length) return;
+  const games = new Map();
+  const platforms = new Map();
+  const names = new Map([...systems, androidSystem].map(([id, name]) => [id, name]));
+  let total = 0;
+  for (const { id, name, source, duration } of sessions) {
+    total += duration;
+    games.set(id, { name, duration: (games.get(id)?.duration || 0) + duration });
+    platforms.set(source, { name: names.get(source) || source, duration: (platforms.get(source)?.duration || 0) + duration });
+  }
+  byId('statistics-time').textContent = formatPlayTime(total);
+  byId('statistics-count').textContent = sessions.length.toLocaleString(locale);
+  byId('statistics-games').textContent = games.size.toLocaleString(locale);
+  const row = (label, detail) => {
+    const item = el('li');
+    item.append(el('strong', '', label), el('span', '', detail));
+    return item;
+  };
+  for (const [id, items] of [['statistics-top', games], ['statistics-platforms', platforms]]) {
+    const leaders = [...items.values()].sort((a, b) => b.duration - a.duration).slice(0, 5);
+    byId(id).replaceChildren(...leaders.map(({ name, duration }) => row(t(name), formatPlayTime(duration))));
+  }
+  byId('statistics-history').replaceChildren(...sessions.map(({ name, started, duration }) =>
+    row(name, timestamp.format(started) + ' · ' + formatPlayTime(duration))));
 }
 
 function renderPcLibrary(games, query, onlyFavorites) {
@@ -1151,16 +1395,18 @@ function renderPcLibrary(games, query, onlyFavorites) {
   select.value = origin;
 
   const installFilter = byId('library-install-filter').value;
-  const libraryGames = installFilter === 'uninstalled' ? [] : games.filter(game => origin === 'all' || game.origin === origin);
+  const statusFilter = byId('library-status-filter').value;
+  const matchesStatus = game => statusFilter === 'all' || game.gameStatus === statusFilter;
+  const libraryGames = installFilter === 'uninstalled' ? [] : games.filter(game => (origin === 'all' || game.origin === origin) && matchesStatus(game));
   const uninstalled = !onlyFavorites && installFilter !== 'installed' ? available.filter(game =>
-    (origin === 'all' || game.provider === origin) && matches(game.name, query)) : [];
+    (origin === 'all' || game.provider === origin) && matches(game.name, query) && matchesStatus(game)) : [];
   const displayed = libraryGames.length + uninstalled.length;
   const scope = origin === 'all' ? total : countByOrigin.get(origin);
   byId('library-game-count').textContent = displayed !== scope
     ? t('{count} de {total} jogos', { count: displayed, total: scope })
     : t(displayed === 1 ? '{count} jogo' : '{count} jogos', { count: displayed });
   fillGames('all-game-cards', libraryGames,
-    Boolean(query.trim() || onlyFavorites || installFilter !== 'all' || origin !== 'all'), uninstalled);
+    Boolean(query.trim() || onlyFavorites || installFilter !== 'all' || origin !== 'all' || statusFilter !== 'all'), uninstalled);
 }
 
 function availableStoreGames() {
@@ -1186,8 +1432,8 @@ function renderRoms() {
     tab.dataset.theme = theme;
     tab.setAttribute('aria-pressed', String(romFilter === id));
     const engine = state.stores.find(item => item.id === emulator);
-    const icon = storeIcon(engine || { id: emulator });
-    if (mark && (id === 'wii' || id === 'gamecube' || id === 'android')) {
+    const icon = platformMarks[id] ? systemLogo(id, emulator) : storeIcon(engine || { id: emulator });
+    if (mark && id === 'android') {
       setArt(icon, ['https://commons.wikimedia.org/wiki/Special:FilePath/' + mark, icon.src]);
     }
     const count = (state.roms || []).filter(game => systemOf(game) === id).length;
@@ -1268,15 +1514,16 @@ function changeTvCategory(category, system = '') {
 }
 
 function renderTvSystems() {
-  const artwork = { wii: 'wii', gamecube: 'cube', pcsx2: 'ps2', ppsspp: 'psp', retroarch: 'retro', android: 'retro' };
+  const artwork = { pcsx2: 'ps2', ppsspp: 'psp', android: 'retro' };
   const focused = document.activeElement?.dataset.system;
   const availableSystems = state.platform === 'win32' ? [...systems, androidSystem] : systems;
-  const cards = availableSystems.map(([id, name]) => {
+  const cards = availableSystems.map(([id, name, , emulator]) => {
     const tile = button('', () => changeTvCategory('rom', theaterSystem === id ? '' : id), 'tv-system-card');
     tile.dataset.system = id;
     tile.setAttribute('aria-pressed', String(theaterCategory === 'rom' && theaterSystem === id));
-    const image = consoleMarks[id] && !artwork[id] ? storeIcon({ id }) : el('img');
-    if (consoleMarks[id] && !artwork[id]) image.classList.add('tv-console-mark');
+    const hasMark = platformMarks[id] || (consoleMarks[emulator] && !artwork[id]);
+    const image = hasMark ? systemLogo(id, emulator) : el('img');
+    if (hasMark) image.classList.add('tv-console-mark');
     else image.src = 'assets/tv/' + (artwork[id] || 'pc') + '.jpg';
     image.alt = '';
     tile.setAttribute('aria-label', t(name));
@@ -1786,15 +2033,45 @@ api.onMaximized(maximized => {
   control.title = maximized ? t('Restaurar') : t('Maximizar');
   control.setAttribute('aria-label', control.title);
 });
-byId('all-games').addEventListener('click', () => switchPage('library'));
+for (const control of document.querySelectorAll('[data-home-filter]')) {
+  control.addEventListener('click', () => {
+    homeFilter = control.dataset.homeFilter;
+    for (const option of document.querySelectorAll('[data-home-filter]')) {
+      option.setAttribute('aria-pressed', String(option === control));
+    }
+    render();
+  });
+}
+for (const control of document.querySelectorAll('[data-statistics-period]')) {
+  control.addEventListener('click', () => {
+    statisticsPeriod = control.dataset.statisticsPeriod;
+    statisticsOffset = 0;
+    for (const option of document.querySelectorAll('[data-statistics-period]')) {
+      option.setAttribute('aria-pressed', String(option === control));
+    }
+    renderStatistics();
+  });
+}
+byId('statistics-prev').addEventListener('click', () => { statisticsOffset--; renderStatistics(); });
+byId('statistics-next').addEventListener('click', () => { statisticsOffset++; renderStatistics(); });
+byId('all-games').addEventListener('click', () => {
+  byId('favorites-only').checked = homeFilter === 'favorites';
+  byId('library-install-filter').value = homeFilter === 'installed' ? 'installed' : 'all';
+  switchPage('library');
+});
 byId('search').addEventListener('input', render);
 byId('app-search').addEventListener('input', renderCatalog);
 byId('app-search-system').addEventListener('click', event =>
   perform(event.currentTarget, () => api.openLinuxSoftware(byId('app-search').value)));
-byId('favorites-only').addEventListener('change', render);
+function applyLibraryFilter() {
+  render();
+  byId('scroll').scrollTop = 0;
+}
+byId('favorites-only').addEventListener('change', applyLibraryFilter);
 byId('add-game').addEventListener('click', event => addGameFromLibrary(event.currentTarget));
-byId('library-install-filter').addEventListener('change', render);
-byId('library-origin-filter').addEventListener('change', render);
+byId('library-install-filter').addEventListener('change', applyLibraryFilter);
+byId('library-origin-filter').addEventListener('change', applyLibraryFilter);
+byId('library-status-filter').addEventListener('change', applyLibraryFilter);
 let downloadJobs = [];
 let steamJobs = [];
 let steamPoll;
@@ -1923,11 +2200,29 @@ async function renderPreferencesTab(tab) {
   settingsTab = tab;
   for (const control of byId('preferences-dialog').querySelectorAll('[data-settings]')) {
     const current = control.dataset.settings === tab;
+    if (control.dataset.settings === 'performance') control.hidden = state.platform !== 'linux';
     control.setAttribute('aria-pressed', String(current));
     byId('prefs-' + control.dataset.settings).hidden = !current;
   }
+  if (tab === 'performance') {
+    const performance = state.preferences?.performance;
+    byId('performance-mangohud').checked = Boolean(performance?.mangoHud);
+    byId('performance-gamemode').checked = Boolean(performance?.gameMode);
+    byId('performance-gamescope').checked = Boolean(performance?.gamescope?.enabled);
+    byId('performance-gamescope-options').disabled = !performance?.gamescope?.enabled;
+    for (const field of ['input', 'output', 'fps', 'filter']) {
+      byId('performance-' + field).value = performance?.gamescope?.[field] ?? (field === 'filter' ? 'linear' : '0');
+    }
+  }
   if (tab === 'accounts') renderAccounts();
+  if (tab === 'import') {
+    const selector = byId('import-launcher');
+    for (const option of selector.options) option.disabled = option.value !== 'heroic' && state.platform !== 'linux';
+    if (selector.selectedOptions[0]?.disabled) selector.value = 'heroic';
+    byId('import-link-heroic').hidden = selector.value !== 'heroic';
+  }
   if (tab === 'integrations') {
+    renderDiscordPreferences();
     byId('grid-status').textContent = t(!state.gridConfigured ? 'Adicione sua chave para buscar capas automaticamente.' :
       state.gridKeySaved ? 'SteamGridDB conectado.' : 'SteamGridDB conectado nesta sessão.');
     byId('grid-remove').hidden = !state.gridConfigured;
@@ -1979,7 +2274,7 @@ async function renderPreferencesTab(tab) {
   byId('prefs-install-path').textContent = state.preferences?.installDirectory || t('Escolhida ao instalar cada jogo.');
 }
 
-async function openPreferences(tab = 'accounts') {
+async function openPreferences(tab = 'appearance') {
   const prefs = state.preferences || {};
   byId('prefs-locale').value = prefs.locale || 'system';
   byId('prefs-zoom').value = prefs.zoom || 100;
@@ -2024,6 +2319,79 @@ byId('preferences-close').addEventListener('click', () => byId('preferences-dial
 byId('grid-settings-link').addEventListener('click', () => openPreferences('integrations'));
 byId('preferences-dialog').addEventListener('close', () => clearInterval(steamPoll));
 byId('game-accounts').addEventListener('click', () => openPreferences('accounts'));
+byId('library-import-open').addEventListener('click', () => openPreferences('import'));
+const launcherImportList = byId('import-games');
+let importRevision = 0;
+function clearLauncherImport() {
+  importRevision++;
+  launcherImportList.replaceChildren();
+  launcherImportList.hidden = true;
+  byId('import-diagnostics').hidden = true;
+  byId('import-diagnostics').open = false;
+  byId('import-checked-paths').replaceChildren();
+  byId('import-apply').hidden = true;
+  byId('import-status').textContent = '';
+  return importRevision;
+}
+async function previewLauncherImport(node, chooseFolder) {
+  const revision = clearLauncherImport();
+  const selector = byId('import-launcher');
+  selector.disabled = true;
+  const controls = ['import-scan', 'import-folder'].map(byId);
+  const other = controls.find(control => control !== node);
+  other.disabled = true;
+  try {
+    await perform(node, async () => {
+      const result = await api.previewLauncherImport({ provider: selector.value, chooseFolder });
+      if (revision !== importRevision || !result) return;
+      const scanned = result.sources || [];
+      byId('import-checked-paths').replaceChildren(...scanned.map(source => {
+        const label = source.status === 'failed' ? t('Falha de leitura') :
+          source.status === 'found' ? t('Jogos encontrados: {count}', source) : t('Arquivo de biblioteca ausente');
+        return el('li', '', source.folder + ' · ' + label);
+      }));
+      byId('import-diagnostics').hidden = !scanned.length;
+      byId('import-status').textContent = t(result.entries.length ? '{count} jogos disponíveis para importar.' :
+        result.total ? 'Todos os jogos encontrados já estão na biblioteca.' :
+          scanned.some(source => source.status === 'failed') ? 'Algumas bibliotecas não puderam ser lidas.' :
+            scanned.some(source => source.status === 'found') ? 'Biblioteca encontrada, sem jogos instalados.' :
+              'Nenhuma biblioteca encontrada nas pastas verificadas.', { count: result.entries.length });
+      if (!result.entries.length) return;
+      const items = result.entries.map(({ id, name, variant }) => {
+        const label = el('label', 'preferences-row');
+        const checkbox = el('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = true;
+        checkbox.value = id;
+        const packageType = variant === 'flatpak' ? 'Flatpak' : state.platform === 'linux' ? 'Instalação nativa' : '';
+        label.append(el('span', '', name + (packageType ? ' · ' + t(packageType) : '')), checkbox);
+        return label;
+      });
+      launcherImportList.replaceChildren(...items);
+      launcherImportList.hidden = false;
+      byId('import-apply').hidden = false;
+      byId('import-apply').disabled = false;
+    });
+  } finally {
+    selector.disabled = false;
+    other.disabled = false;
+  }
+}
+byId('import-launcher').addEventListener('change', event => {
+  clearLauncherImport();
+  byId('import-link-heroic').hidden = event.currentTarget.value !== 'heroic';
+});
+byId('import-scan').addEventListener('click', event => previewLauncherImport(event.currentTarget, false));
+byId('import-folder').addEventListener('click', event => previewLauncherImport(event.currentTarget, true));
+byId('import-link-heroic').addEventListener('click', event => perform(event.currentTarget, api.linkImportedHeroic));
+launcherImportList.addEventListener('change', () => {
+  byId('import-apply').disabled = !launcherImportList.querySelector('input:checked');
+});
+byId('import-apply').addEventListener('click', async event => {
+  const ids = [...launcherImportList.querySelectorAll('input:checked')].map(input => input.value);
+  if (!ids.length) return;
+  if (await perform(event.currentTarget, () => api.applyLauncherImport(ids), 'Biblioteca importada.')) clearLauncherImport();
+});
 for (const node of byId('preferences-dialog').querySelectorAll('[data-settings]')) {
   node.addEventListener('click', () => renderPreferencesTab(node.dataset.settings));
 }
@@ -2034,6 +2402,56 @@ byId('prefs-steam-form').addEventListener('submit', async event => {
   if (await perform(byId('prefs-steam-submit'), () => api.steamInstall(input.value))) input.value = '';
 });
 byId('prefs-copy-report').addEventListener('click', event => perform(event.currentTarget, api.copyDiagnostics, 'Diagnóstico copiado.'));
+function showDiscordStatus(status) {
+  const messages = {
+    off: 'Discord Rich Presence desativado.',
+    idle: 'ID salvo. Aguardando uma sessão de jogo que o PeraGames possa acompanhar.',
+    connecting: 'Conectando ao Discord Desktop…',
+    publishing: 'Enviando a atividade ao Discord…',
+    published: 'Atividade aceita pelo Discord.',
+    rejected: 'O Discord recusou a atividade. Confira o ID do aplicativo.',
+    unconfirmed: 'O Discord não confirmou a atividade.',
+    unavailable: 'Abra o Discord Desktop e confira o ID do aplicativo.',
+    disconnected: 'O Discord Desktop foi desconectado. Salve novamente para reconectar.'
+  };
+  byId('discord-presence-status').textContent = t(messages[status] || messages.off);
+}
+function toggleDiscordManualFields() {
+  const manual = byId('discord-presence-mode').value === 'manual';
+  const fields = byId('discord-manual-options');
+  fields.hidden = fields.disabled = !manual;
+  byId('discord-application-id').required = manual;
+  byId('discord-activity-title').required = manual;
+}
+function renderDiscordPreferences() {
+  const id = state.preferences?.discordApplicationId || '';
+  const custom = state.preferences?.discordActivity;
+  byId('discord-application-id').value = id;
+  byId('discord-presence-off').hidden = !id;
+  byId('discord-presence-mode').value = custom ? 'manual' : 'automatic';
+  byId('discord-activity-title').value = custom?.title || '';
+  byId('discord-activity-state').value = custom?.state || '';
+  byId('discord-activity-type').value = custom?.type ?? 0;
+  toggleDiscordManualFields();
+  showDiscordStatus(state.discordStatus);
+}
+async function saveDiscordPresence(node, options) {
+  if (await perform(node, () => api.saveDiscordPresence(options), 'Configurações salvas.')) renderDiscordPreferences();
+}
+byId('discord-presence-mode').addEventListener('change', toggleDiscordManualFields);
+byId('discord-presence-form').addEventListener('submit', event => {
+  event.preventDefault();
+  void saveDiscordPresence(byId('discord-presence-save'), {
+    id: byId('discord-application-id').value,
+    manual: byId('discord-presence-mode').value === 'manual',
+    type: Number(byId('discord-activity-type').value),
+    title: byId('discord-activity-title').value,
+    state: byId('discord-activity-state').value
+  });
+});
+byId('discord-presence-off').addEventListener('click', event => saveDiscordPresence(event.currentTarget, { id: '' }));
+byId('discord-portal').addEventListener('click', event => perform(event.currentTarget, api.openDiscordPortal));
+api.onDiscordStatus(status => { state.discordStatus = status; showDiscordStatus(status); });
 byId('prefs-zoom').addEventListener('input', event => { byId('prefs-zoom-value').value = event.target.value + '%'; });
 byId('prefs-zoom-reset').addEventListener('click', () => {
   byId('prefs-zoom').value = 100;
@@ -2059,6 +2477,11 @@ for (const [id, reset] of [['prefs-pick-path', false], ['prefs-reset-path', true
 api.onDownloads(jobs => {
   downloadJobs = jobs;
   if (byId('preferences-dialog').open && settingsTab === 'downloads') renderDownloadJobs();
+});
+api.onGameSessions(sessions => {
+  state.sessions = sessions;
+  if (!theater && page === 'statistics') renderStatistics();
+  if (byId('game-editor').open && selectedGame) renderGamePlayTime(selectedGame);
 });
 api.onDownloadLibrary(library => {
   state = library;
@@ -2146,11 +2569,43 @@ byId('game-setup-form').addEventListener('submit', event => {
       windows: setupIsWindows(), runner: byId('game-setup-runner').value,
       argumentsText: byId('game-setup-args').value,
       mangoHud: byId('game-setup-mangohud').checked,
-      gameMode: byId('game-setup-gamemode').checked
+      gameMode: byId('game-setup-gamemode').checked,
+      inheritPerformance: byId('game-setup-performance-inherit').checked,
+      gamescope: {
+        enabled: byId('game-setup-gamescope').checked,
+        input: Number(byId('game-setup-gamescope-input').value),
+        output: Number(byId('game-setup-gamescope-output').value),
+        fps: Number(byId('game-setup-gamescope-fps').value),
+        filter: byId('game-setup-gamescope-filter').value,
+        grabCursor: byId('game-setup-gamescope-grab').checked
+      }
     });
     render();
     byId('game-setup-dialog').close();
   }, 'Salvando na biblioteca…');
+});
+byId('game-setup-gamescope').addEventListener('change', event => {
+  byId('game-setup-gamescope-options').disabled = !event.currentTarget.checked;
+});
+byId('game-setup-performance-inherit').addEventListener('change', event => {
+  byId('game-setup-performance-controls').disabled = event.currentTarget.checked;
+});
+byId('performance-gamescope').addEventListener('change', event => {
+  byId('performance-gamescope-options').disabled = !event.currentTarget.checked;
+});
+byId('performance-form').addEventListener('submit', event => {
+  event.preventDefault();
+  perform(byId('performance-save'), () => api.savePerformance({
+    mangoHud: byId('performance-mangohud').checked,
+    gameMode: byId('performance-gamemode').checked,
+    gamescope: {
+      enabled: byId('performance-gamescope').checked,
+      input: Number(byId('performance-input').value),
+      output: Number(byId('performance-output').value),
+      fps: Number(byId('performance-fps').value),
+      filter: byId('performance-filter').value
+    }
+  }), 'Ajustes de desempenho salvos.');
 });
 byId('refresh-games').addEventListener('click', event => perform(event.currentTarget, api.refresh, 'Biblioteca atualizada.'));
 let installedReleaseNotes;
@@ -2438,6 +2893,92 @@ byId('emulator-market').addEventListener('click', () => {
   renderCatalog();
 });
 byId('game-close').addEventListener('click', () => byId('game-editor').close());
+byId('game-performance-setup').addEventListener('click', () => byId('game-setup-edit').click());
+byId('game-magpie-open').addEventListener('click', event => perform(event.currentTarget, () => api.openStore('magpie')));
+byId('game-magpie-link').addEventListener('click', event => perform(event.currentTarget, () => api.linkStore('magpie')));
+byId('game-magpie-download').addEventListener('click', event => perform(event.currentTarget, () => api.downloadStore('magpie')));
+byId('game-prepare').addEventListener('click', event => {
+  const id = selectedGame;
+  byId('game-prepare-copy').disabled = true;
+  byId('game-prepare-report').hidden = true;
+  perform(event.currentTarget, async () => {
+    const { report } = await api.prepareGame(id);
+    if (selectedGame !== id || !byId('game-editor').open) return;
+    byId('game-prepare-report').textContent = report;
+    byId('game-prepare-report').hidden = false;
+    byId('game-prepare-copy').disabled = false;
+  });
+});
+byId('game-prepare-copy').addEventListener('click', event =>
+  perform(event.currentTarget, () => api.copyGameDiagnostics(selectedGame), 'Relatório copiado.'));
+
+function renderGameSavePreferences(game) {
+  byId('game-auto-backup-option').hidden = !game.canAutoBackup;
+  byId('game-auto-backup').checked = Boolean(game.saves?.automatic);
+  const backup = byId('game-last-backup');
+  backup.hidden = !(game.saves?.lastBackup || game.saves?.backupError);
+  backup.textContent = game.saves?.backupError || (game.saves?.lastBackup ?
+    t('Último backup: {date}', { date: new Date(game.saves.lastBackup).toLocaleString(document.documentElement.lang) }) : '');
+}
+
+byId('game-auto-backup').addEventListener('change', async event => {
+  const input = event.currentTarget;
+  const id = selectedGame;
+  const enabled = input.checked;
+  if (!await perform(input, () => api.setAutomaticBackup({ id, enabled })) && selectedGame === id) input.checked = !enabled;
+});
+api.onSaveResult?.(({ id, saves }) => {
+  const game = state.games.find(game => game.id === id);
+  if (!game) return;
+  game.saves = saves;
+  if (selectedGame === id && byId('game-editor').open) renderGameSavePreferences(game);
+});
+byId('game-saves-versions').addEventListener('click', event => {
+  const id = selectedGame;
+  perform(event.currentTarget, async () => {
+    const versions = await api.listSaveVersions(id);
+    if (selectedGame !== id || !byId('game-editor').open) return;
+    byId('game-saves-apply').hidden = true;
+    byId('game-saves-version').replaceChildren(new Option(t('Mais recente'), ''), ...versions.map(({ id, when }) =>
+      new Option(new Date(when).toLocaleString(document.documentElement.lang) + ' · ' + id, id)));
+    byId('game-saves-entries').replaceChildren();
+    byId('game-saves-status').textContent = t('Versões encontradas: {count}', { count: versions.length });
+  });
+});
+byId('game-saves-version').addEventListener('change', () => {
+  byId('game-saves-apply').hidden = true;
+  byId('game-saves-status').textContent = '';
+  byId('game-saves-entries').replaceChildren();
+});
+async function manageGameSaves(node, action, apply = false) {
+  const id = selectedGame;
+  if (!id) return;
+  const applyButton = byId('game-saves-apply');
+  applyButton.hidden = true;
+  byId('game-saves-status').textContent = t('Consultando o Ludusavi.');
+  const success = await perform(node, async () => {
+    const backup = action === 'restore' ? byId('game-saves-version').value : '';
+    const result = await api.manageSaves({ id, action, apply, backup });
+    if (selectedGame !== id || !byId('game-editor').open) return;
+    if (!apply && action === 'restore' && backup !== byId('game-saves-version').value) return;
+    byId('game-saves-status').textContent = result ? t(result.applied ? 'Operação concluída. Pasta de backups: {folder}' :
+      'Itens encontrados: {count}', result) : '';
+    byId('game-saves-entries').replaceChildren(...(result?.entries || []).map(entry => el('li', '', entry)));
+    if (!result || result.applied) return;
+    applyButton.dataset.action = action;
+    applyButton.textContent = t(action === 'backup' ? 'Criar backup' : 'Restaurar saves');
+    applyButton.hidden = false;
+  });
+  if (!success && selectedGame === id) {
+    byId('game-saves-status').textContent = '';
+    byId('game-saves-entries').replaceChildren();
+  }
+}
+byId('game-saves-backup').addEventListener('click', event => manageGameSaves(event.currentTarget, 'backup'));
+byId('game-saves-restore').addEventListener('click', event => manageGameSaves(event.currentTarget, 'restore'));
+byId('game-saves-apply').addEventListener('click', event => manageGameSaves(event.currentTarget, event.currentTarget.dataset.action, true));
+byId('game-saves-link').addEventListener('click', event => perform(event.currentTarget, api.linkLudusavi));
+byId('game-saves-site').addEventListener('click', event => perform(event.currentTarget, api.openLudusavi));
 byId('linux-store-close').addEventListener('click', () => byId('linux-store-dialog').close());
 byId('linux-store-dialog').addEventListener('close', () => { byId('linux-store-code').value = ''; });
 byId('linux-store-search').addEventListener('input', renderLinuxStoreGames);
@@ -2713,6 +3254,49 @@ byId('game-play').addEventListener('click', event => {
   const game = previewStoreGame;
   if (!game) return playFromButton(event.currentTarget, selectedGame);
   return perform(event.currentTarget, () => queueStoreGame(game.provider, game.id));
+});
+byId('game-status').addEventListener('change', async event => {
+  const selector = event.currentTarget;
+  const game = previewStoreGame || [...state.games, ...state.roms].find(item => item.id === selectedGame);
+  if (!game) return;
+  const request = { id: game.id, provider: game.provider, status: selector.value };
+  await perform(selector, async () => {
+    const library = await api.setGameStatus(request);
+    if (previewStoreGame === game) {
+      const next = library.ownedStoreGames?.[game.provider]?.find(item => item.id === game.id);
+      if (next) previewStoreGame = { ...game, gameStatus: next.gameStatus };
+    }
+    return library;
+  });
+  const current = previewStoreGame || [...state.games, ...state.roms].find(item => item.id === selectedGame);
+  if (current) renderGameProgress(current);
+});
+byId('game-mod-select').addEventListener('change', async event => {
+  const id = selectedGame;
+  const profileId = event.currentTarget.value;
+  const updated = await perform(event.currentTarget, () => api.editModProfiles({ id, profileId, action: 'select' }));
+  if (selectedGame !== id) return;
+  const game = state.games.find(game => game.id === id);
+  if (!game) return;
+  if (updated) editModProfile(game.mods?.items.find(profile => profile.id === profileId));
+  else renderModProfiles(game);
+});
+byId('game-mod-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const id = selectedGame;
+  const profileId = editingModProfile;
+  if (await perform(byId('game-mod-save'), () => api.editModProfiles({ id, profileId, action: profileId ? 'edit' : 'add',
+    name: byId('game-mod-name').value, argumentsText: byId('game-mod-args').value }), 'Perfil de mod salvo.') && selectedGame === id) {
+    const profiles = state.games.find(game => game.id === id)?.mods?.items || [];
+    editModProfile(profileId ? profiles.find(profile => profile.id === profileId) : profiles.at(-1));
+  }
+});
+byId('game-mod-new').addEventListener('click', () => { editModProfile(); byId('game-mod-name').focus(); });
+byId('game-mod-remove').addEventListener('click', async event => {
+  const id = selectedGame;
+  if (await perform(event.currentTarget, () => api.editModProfiles({ id, profileId: editingModProfile, action: 'remove' })) && selectedGame === id) {
+    editModProfile();
+  }
 });
 byId('game-compatibility').addEventListener('click', event =>
   perform(event.currentTarget, () => api.gameCompatibilityLink(compatibilityView?.result?.appId)));

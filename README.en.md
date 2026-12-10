@@ -4,7 +4,7 @@
 
 PeraGames brings PC games, emulators, and store shortcuts together in one library. Use the desktop interface or switch to TV Mode with a keyboard, mouse, or controller.
 
-![PeraGames home screen](docs/screenshots/home.jpg)
+![PeraGames home screen in Wine and Amber](docs/screenshots/home-wine-amber.png)
 
 ## What's new in 0.22.11
 
@@ -75,9 +75,15 @@ For **EA app**, **Battle.net**, and **Ubisoft Connect** on Linux, open the store
 To configure SteamGridDB, open **Settings → Integrations → Get a key from SteamGridDB** and sign in with Steam. In SteamGridDB preferences, open **API**, select **Generate API Key**, and copy the key. Return to PeraGames, paste it into **SteamGridDB API key**, and select **Save key**.
 
 | | |
+| **Wine and Amber · Original palette** | **Ocean Blue · Alternate palette** |
 | --- | --- |
-| **PC library**<br>![PC library](docs/screenshots/library.jpg) | **Stores and tools**<br>![Stores and tools](docs/screenshots/stores.jpg) |
-| **Emulation hub**<br>![Emulation hub](docs/screenshots/emulators.jpg) | **Game information and favorites**<br>![Game information](docs/screenshots/game-details.jpg) |
+| ![Home in Wine and Amber](docs/screenshots/home-wine-amber.png) | ![Home in Ocean Blue](docs/screenshots/home-ocean-blue.png) |
+| ![Settings in Wine and Amber](docs/screenshots/settings-wine-amber.png) | ![Settings in Ocean Blue](docs/screenshots/settings-ocean-blue.png) |
+
+| **PC library** | **Emulation hub** |
+| --- | --- |
+| ![PC library in Ocean Blue](docs/screenshots/library-ocean-blue.png) | ![Emulation hub in Ocean Blue](docs/screenshots/emulators-ocean-blue.png) |
+| **Game details**<br>![Game details in Ocean Blue](docs/screenshots/game-details-ocean-blue.png) | **Stores and tools**<br>![Stores and tools](docs/screenshots/stores.jpg) |
 | **Custom spotlight**<br>![Spotlight settings](docs/screenshots/spotlight.jpg) | **Color palettes**<br>![Color palettes](docs/screenshots/palettes.jpg) |
 | **Game accounts**<br>![Game account settings](docs/screenshots/game-accounts.jpg) | **TV Mode startup**<br>![TV Mode startup settings](docs/screenshots/tv-startup.jpg) |
 

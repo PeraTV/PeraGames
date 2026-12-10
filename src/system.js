@@ -372,7 +372,7 @@ async function detectStores(stores, platform, env, data, roots) {
   return Object.fromEntries(pairs);
 }
 
-function launch(file, args = [], { cwd = path.dirname(file), visible = false, environment = {}, hostCwd, wait = false, onLine, onClose, signal } = {}) {
+function launch(file, args = [], { cwd = path.dirname(file), visible = false, environment = {}, hostCwd, wait = false, onLine, onSpawn, onClose, signal } = {}) {
   if (signal?.aborted) return Promise.reject(signal.reason);
   if (process.platform === 'darwin' && file.endsWith('.app')) {
     return run('/usr/bin/open', ['-a', file, ...(args.length ? ['--args', ...args] : [])]);
@@ -395,6 +395,7 @@ function launch(file, args = [], { cwd = path.dirname(file), visible = false, en
       stream.on('end', () => { if (remainder) onLine(remainder); });
     }
     child.once('error', reject);
+    if (onSpawn) child.once('spawn', onSpawn);
     if (onClose) child.once('close', onClose);
     if (signal) {
       let force;
@@ -436,11 +437,29 @@ function launch(file, args = [], { cwd = path.dirname(file), visible = false, en
   });
 }
 
-async function launchWindowsPortable(file, onFailure, { shellLaunch = false } = {}) {
+function launchChecked(file, args) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(resolve, 1800);
+    const finish = error => {
+      clearTimeout(timeout);
+      if (error) reject(error);
+      else resolve();
+    };
+    launch(file, args, {
+      visible: true,
+      onClose(code, signal) {
+        finish(code === 0 && !signal ? undefined : new Error('O launcher encerrou com erro logo após receber o pedido.'));
+      }
+    }).catch(finish);
+  });
+}
+
+async function launchWindowsPortable(file, onFailure, { shellLaunch = false, onSpawn, onClose } = {}) {
   const start = Date.now();
   if (!shellLaunch) {
     try {
-      return await launch(file, [], { visible: true, cwd: path.dirname(file), onClose: code => {
+      return await launch(file, [], { visible: true, cwd: path.dirname(file), onSpawn, onClose: (code, signal) => {
+        onClose?.(code, signal);
         if (code && Date.now() - start < 5000) onFailure(code);
       } });
     } catch (error) {
@@ -459,4 +478,4 @@ async function launchWindowsPortable(file, onFailure, { shellLaunch = false } = 
 }
 
 module.exports = { getSteamRoots, steamGames, steamShortcuts, readSteamShortcuts, gpuModels, steamDownloads, readLibraryFolders, readVdfString, detectStores, fileExists, launch, isMacBundle,
-  macApps, findLinuxCommand, openWebLink, runHostTool, flathubId, installFlatpak, openLinuxSoftware, launchWindowsPortable };
+  macApps, findLinuxCommand, openWebLink, runHostTool, flathubId, installFlatpak, openLinuxSoftware, launchChecked, launchWindowsPortable };

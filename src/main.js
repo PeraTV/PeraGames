@@ -7,7 +7,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { stores, romFormats, romArguments } = require('./catalog');
 const { getSteamRoots, steamGames, steamShortcuts, gpuModels, steamDownloads, detectStores, fileExists, launch, isMacBundle, macApps, findLinuxCommand,
-  openWebLink, flathubId, installFlatpak, openLinuxSoftware, runHostTool, launchWindowsPortable } = require('./system');
+  openWebLink, flathubId, installFlatpak, openLinuxSoftware, runHostTool, launchChecked, launchWindowsPortable } = require('./system');
 const { wineSelection, storeGamePrefix, isWindowsGame, protonDirectoryFromSelection, findProtonVersions, findWineVersions, latestGEProton, windowsRunner } = require('./proton');
 const linuxStores = require('./linux-stores');
 const { hostPath, hostExists, requireHostPath, migratePaths, writeJsonAtomic } = require('./host-paths');
@@ -22,6 +22,11 @@ const { steamAccountGames } = require('./steam-account');
 const { browseSteam, steamAssets, lookupGame, cleanTitle, titleKey, featuredSteamArt } = require('./game-info');
 const { getCompatibility, protonDBPage } = require('./game-compatibility');
 const { createDownloads, createSteamDownloadTracker } = require('./downloads');
+const { createDiscordPresence, validApplicationId } = require('./discord-presence');
+const { gamescopeArguments, validGamescope } = require('./gamescope');
+const { saveArguments, saveEntries, backupVersions } = require('./ludusavi');
+const { supportsLauncherImport, scanLauncherLibraries, sameExternalGame, resolveImportedLaunch, launchImportedGame, alreadyImported } = require('./launcher-import');
+const { validGameStatus, gameStatus, modProfile, launchArguments, inheritsPerformance, launchPerformance } = require('./game-preferences');
 const { findGridCover, preferencesUrl, verifyGridKey, searchCoverGames, coverChoices, isCoverUrl } = require('./steamgriddb');
 const { romArtwork } = require('./rom-art');
 const { loginFlag, setTvLogin } = require('./tv-startup');
@@ -43,10 +48,10 @@ const isAmazonInstaller = file => /^amazongamessetup(?: ?\(\d+\))?\.exe$/i.test(
 const storeDownload = ({ id, windowsUrl, linuxUrl, website }) =>
   platform === 'win32' ? windowsUrl : platform === 'darwin' ? (macApps[id] ? website || windowsUrl : '') : linuxUrl;
 const runnable = async file => await fileExists(file) || (platform === 'darwin' && await isMacBundle(file));
-const defaultPreferences = { locale: 'system', zoom: 100, motion: false, titles: false, color: false, installDirectory: '' };
+const defaultPreferences = { locale: 'system', zoom: 100, motion: false, titles: false, color: false, installDirectory: '', discordApplicationId: '' };
 const emptyData = () => ({
-  games: [], roms: [], apps: {}, favorites: [], played: {}, recomp: {}, featured: null, customStores: [],
-  gameCovers: {}, gameBackdrops: {}, gameDetails: {}, steamPrograms: [],
+  games: [], roms: [], apps: {}, favorites: [], played: {}, sessions: [], recomp: {}, featured: null, customStores: [],
+  gameCovers: {}, gameBackdrops: {}, gameDetails: {}, gameStatuses: {}, savePreferences: {}, modProfiles: {}, steamPrograms: [],
   gridCovers: {},
   preferences: { ...defaultPreferences },
   gameProton: {}, protonFolders: [], ownedStoreGames: {}, storeTools: {},
@@ -64,6 +69,7 @@ function broadcast(channel, value) {
 }
 const downloads = createDownloads(jobs => broadcast('downloads:changed', jobs));
 const steamDownloadTracker = createSteamDownloadTracker();
+const discordPresence = createDiscordPresence(undefined, status => broadcast('discord:status', status));
 const recentSteamLaunches = new Set();
 let steamWatch;
 let pendingSteamProgress;
@@ -81,7 +87,12 @@ const gameSetups = new WeakMap();
 const activeWindowsGames = new Set();
 const activeWindowsPrefixes = new Set();
 const lastLaunchStages = new Map();
+const lastLaunchFailures = new Map();
 const lastDiagnosticReports = new WeakMap();
+const saveJobs = new Set();
+const monitoredGames = new Map();
+let saveToolQueue = Promise.resolve();
+const launcherImportPreviews = new WeakMap();
 
 let existingLibrary = false;
 
@@ -91,7 +102,9 @@ async function loadData() {
     const saved = JSON.parse(await fs.readFile(file, 'utf8'));
     existingLibrary = true;
     data = { ...emptyData(), ...saved };
+    if (!Array.isArray(data.sessions)) data.sessions = [];
     data.preferences = { ...defaultPreferences, ...saved.preferences };
+    discordPresence.configure(data.preferences.discordApplicationId || '', data.preferences.discordActivity);
     if ((saved.gridKey || saved.steamKey) && await canSaveSecret()) {
       if (typeof saved.gridKey === 'string') {
         try { ({ result: gridKey } = await safeStorage.decryptStringAsync(Buffer.from(saved.gridKey, 'base64'))); } catch {}
@@ -207,7 +220,7 @@ function scan() {
 }
 
 function state() {
-  const gameState = ({ id, appId, name, source, emulator, store, storeId, file, steamShortcut }) => {
+  const gameState = ({ id, appId, name, source, emulator, store, storeId, file, steamShortcut, external }) => {
     const online = data.gameDetails[id];
     const steam = steamAssets(steamItems.get(appId));
     const rom = romAssets.get(id);
@@ -216,16 +229,21 @@ function state() {
     const storeCover = store && data.ownedStoreGames[store]?.find(game => game.id === storeId)?.cover;
     return {
       id, appId, name: rom?.name || name, source, emulator, system: rom?.system, discId: rom?.id,
-      origin: data.recomp[id] ? 'recomp' : appId ? 'steam' : steamShortcut ? 'steam-shortcut' : store || (/\.exe$/i.test(file || '') || data.gameProton[id]?.executable ? 'exe' : 'local'),
-      recomp: Boolean(data.recomp[id]), canMarkRecomp: !emulator,
+      origin: external?.provider || (data.recomp[id] ? 'recomp' : appId ? 'steam' : steamShortcut ? 'steam-shortcut' : store || (/\.exe$/i.test(file || '') || data.gameProton[id]?.executable ? 'exe' : 'local')),
+      recomp: Boolean(data.recomp[id]), canMarkRecomp: !emulator && !external,
       canUninstall: Boolean(appId || store), steamShortcut,
-      canUseProton: platform === 'linux' && !emulator && !steamShortcut,
-      canEditSetup: platform === 'linux' && !appId && !emulator && !store && !steamShortcut,
-      canReplaceExecutable: platform === 'win32' && !appId && !emulator && !store && !steamShortcut,
+      canUseProton: platform === 'linux' && !emulator && !steamShortcut && !external,
+      canEditSetup: platform === 'linux' && !appId && !emulator && !store && !steamShortcut && !external,
+      canReplaceExecutable: platform === 'win32' && !appId && !emulator && !store && !steamShortcut && !external,
       artwork: [...(rom?.art || []), online?.cover, ...featuredSteamArt(appId), steam.cover, online?.coverFallback, storeCover].filter(Boolean),
       screens: rom?.screens,
       gridCover: data.gridCovers[id]?.url,
       favorite: data.favorites.includes(id), lastPlayed: data.played[id] || 0,
+      gameStatus: gameStatus(data.gameStatuses[id], data.played[id]),
+      saves: data.savePreferences[id], mods: data.modProfiles[id],
+      canAutoBackup: !emulator && !appId && !steamShortcut && !store && !external && !data.recomp[id] &&
+        ['win32', 'linux'].includes(platform),
+      canUseModProfiles: !emulator && !appId && !steamShortcut && !store && !external && ['win32', 'linux'].includes(platform),
       customCover: Boolean(data.gameCovers[id]), cover: data.gameCovers[id] || alternateCover || (!rom && online?.cover) || steam.cover || storeCover,
       hero: online?.hero || steam.hero, steamHero: steam.hero, customBackdrop: data.gameBackdrops[id], info: online
     };
@@ -235,8 +253,16 @@ function state() {
     const installed = new Set([...installedGames, ...installedPrograms].map(game => game.appId));
     ownedStoreGames.steam = ownedStoreGames.steam.map(game => ({ ...game, installed: installed.has(game.appId) }));
   }
+  for (const [provider, games] of Object.entries(ownedStoreGames)) {
+    ownedStoreGames[provider] = games.map(game => {
+      const id = provider + '-' + game.id;
+      return { ...game, gameStatus: gameStatus(data.gameStatuses[id], data.played[id]) };
+    });
+  }
   return {
     platform,
+    sessions: data.sessions,
+    discordStatus: discordPresence.status(),
     gridConfigured: Boolean(gridKey),
     gridKeySaved: Boolean(gridKey && data.gridKey),
     games: [...data.games.filter(game => !game.launcher), ...installedGames, ...importedSteamShortcuts].map(gameState),
@@ -363,6 +389,171 @@ handle('app:install-directory', async (reset, window) => {
   } else await updateData(copy => { copy.preferences.installDirectory = ''; });
   return state();
 });
+handle('discord:settings', async input => {
+  const id = typeof input === 'string' ? input.trim() : typeof input?.id === 'string' ? input.id.trim() : '';
+  if (id && !validApplicationId(id)) throw new Error('O ID do aplicativo Discord é inválido.');
+  let custom = null;
+  if (id && input?.manual === true) {
+    const title = typeof input.title === 'string' ? input.title.trim() : '';
+    const text = typeof input.state === 'string' ? input.state.trim() : '';
+    if (title.length < 2 || title.length > 128 || text.length > 128 || ![0, 2, 3, 5].includes(input.type)) {
+      throw new Error('Escreva o que você está fazendo antes de publicar.');
+    }
+    custom = { title, state: text, type: input.type };
+  }
+  await updateData(copy => {
+    copy.preferences.discordApplicationId = id;
+    copy.preferences.discordActivity = custom;
+  });
+  discordPresence.configure(id, custom);
+  return state();
+});
+handle('discord:portal', () => openWebLink('https://discord.com/developers/applications', shell));
+function localLauncherGames(provider, folder) {
+  return scanLauncherLibraries(provider, { platform, appData: app.getPath('appData'), home: os.homedir(), env: process.env, folder });
+}
+handle('launcher-import:preview', async ({ provider, chooseFolder }, window) => {
+  if (!supportsLauncherImport(provider, platform)) throw new Error('Este importador não está disponível neste sistema.');
+  launcherImportPreviews.delete(window);
+  let folder;
+  if (chooseFolder === true) {
+    const result = await dialog.showOpenDialog(window, {
+      title: translate('Escolher pasta de dados do launcher'), properties: ['openDirectory', 'dontAddToRecent']
+    });
+    if (result.canceled) return;
+    folder = result.filePaths[0];
+  }
+  const { entries, sources } = await localLauncherGames(provider, folder)
+    .catch(() => { throw new Error('Não foi possível ler a biblioteca deste launcher.'); });
+  const available = entries.filter(game => !alreadyImported(data.games, game));
+  launcherImportPreviews.set(window, available);
+  return { total: entries.length, sources, entries: available.map(({ id, name, external }) => ({ id, name, variant: external.variant })) };
+});
+handle('launcher-import:link-heroic', async (_, window) => {
+  const file = await selectExecutable(window, 'Selecionar executável do Heroic');
+  if (!file) return;
+  if (!/^heroic(?:[a-z0-9_. -]*)(?:\.exe|\.appimage)?$/i.test(path.basename(file))) {
+    throw new Error('Selecione o executável do Heroic.');
+  }
+  await updateData(copy => { copy.preferences.heroicExecutable = file; });
+  return state();
+});
+handle('launcher-import:apply', async (ids, window) => {
+  const preview = launcherImportPreviews.get(window);
+  if (!preview || !Array.isArray(ids) || !ids.length || ids.length > preview.length) throw new Error('Configurações inválidas.');
+  const selected = new Set(ids);
+  launcherImportPreviews.delete(window);
+  await updateData(copy => {
+    for (const game of preview) {
+      if (selected.has(game.id) && !alreadyImported(copy.games, game)) copy.games.push(game);
+    }
+  });
+  return state();
+});
+handle('saves:site', () => openWebLink('https://github.com/mtkennerly/ludusavi/releases/latest', shell));
+handle('saves:link', async (_, window) => {
+  const file = await selectExecutable(window, translate('Selecionar executável do Ludusavi'));
+  if (!file) return;
+  if (!/^ludusavi(?:\.exe)?$/i.test(path.basename(file)) || !await runnable(file)) {
+    throw new Error('Selecione o executável do Ludusavi.');
+  }
+  await updateData(copy => { copy.preferences.ludusavi = file; });
+  return state();
+});
+async function withGameSaves(game, operation) {
+  const { id } = game;
+  if (game.emulator || game.launcher || !['win32', 'linux'].includes(platform)) throw new Error('Configurações inválidas.');
+  if (saveJobs.has(id)) throw new Error('Já existe uma operação de saves em andamento.');
+  if (monitoredGames.has(id)) throw new Error('Feche o jogo antes de trabalhar com os saves.');
+  saveJobs.add(id);
+  try {
+    let file = data.preferences.ludusavi;
+    if (!file || !await runnable(file)) {
+      file = platform === 'linux' ? await findLinuxCommand('ludusavi', process.env) :
+        (await runHostTool('where.exe', ['ludusavi.exe'], { timeout: 4000, windowsHide: true }).catch(() => null))
+          ?.stdout.split(/\r?\n/).find(item => path.isAbsolute(item.trim()))?.trim();
+    }
+    if (!file) throw new Error('Vincule o executável do Ludusavi antes de continuar.');
+    const folder = path.join(app.getPath('userData'), 'save-backups');
+    const config = path.join(app.getPath('userData'), 'ludusavi');
+    const settings = data.gameProton[id] || {};
+    const root = platform === 'linux' && (isWindowsGame(game) || settings.executable) ? await gamePrefix(id, settings) : '';
+    const prefix = root && await hostExists(path.join(root, 'drive_c'), '-d') ? root :
+      root && await hostExists(path.join(root, 'pfx', 'drive_c'), '-d') ? path.join(root, 'pfx') : undefined;
+    const run = args => {
+      const work = saveToolQueue.then(() => runHostTool(file, args, { timeout: 180000, maxBuffer: 8 * 1024 * 1024, windowsHide: true }));
+      saveToolQueue = work.catch(() => {});
+      return work;
+    };
+    const versions = async title => backupVersions((await run(['--config', config, 'backups', '--api', '--path', folder, '--', title])).stdout);
+    const execute = async (action, mode, title, backup) => {
+      const result = await run(saveArguments(config, folder, action, mode, title, prefix, backup))
+        .catch(() => { throw new Error('O Ludusavi não conseguiu processar os saves deste jogo.'); });
+      return saveEntries(result.stdout);
+    };
+    return await operation({ folder, versions, execute });
+  } finally {
+    saveJobs.delete(id);
+  }
+}
+
+async function saveBackupResult(id, result) {
+  await updateData(copy => {
+    if (copy.games.some(game => game.id === id) || installedGames.some(game => game.id === id) ||
+        importedSteamShortcuts.some(game => game.id === id) || copy.savePreferences[id]) {
+      copy.savePreferences[id] = { ...copy.savePreferences[id], ...result };
+    }
+  });
+  if (data.savePreferences[id]) broadcast('game:save-result', { id, saves: data.savePreferences[id] });
+}
+
+handle('saves:automatic', async ({ id, enabled }) => {
+  const game = getGame(id);
+  if (game.emulator || game.launcher || game.appId || game.store || game.steamShortcut || game.external ||
+      data.recomp[id] || !['win32', 'linux'].includes(platform)) throw new Error('Configurações inválidas.');
+  await updateData(copy => { copy.savePreferences[id] = { ...copy.savePreferences[id], automatic: enabled === true }; });
+  return state();
+});
+handle('saves:versions', id => {
+  const game = getGame(id);
+  return withGameSaves(game, ({ versions }) => versions(data.savePreferences[id]?.title || game.name));
+});
+handle('saves:perform', async ({ id, action, apply, backup }, window) => {
+  const game = getGame(id);
+  if (!['backup', 'restore'].includes(action)) throw new Error('Configurações inválidas.');
+  return withGameSaves(game, async ({ folder, execute, versions }) => {
+    const title = data.savePreferences[id]?.title || game.name;
+    if (action === 'restore' && backup && !(await versions(title)).some(item => item.id === backup)) {
+      throw new Error('Este backup não está mais disponível.');
+    }
+    const preview = await execute(action, 'preview', title, backup);
+    if (apply !== true) return { count: preview.entries.length, entries: preview.entries.slice(0, 80), folder };
+    if (action === 'restore') {
+      const result = await dialog.showMessageBox(window, {
+        type: 'warning', title: translate('Restaurar saves'),
+        message: translate('Feche o jogo antes de restaurar. Esta ação pode substituir seus saves atuais.'),
+        detail: preview.title + '\n' + preview.entries.slice(0, 8).join('\n'),
+        buttons: [translate('Cancelar'), translate('Restaurar saves')], defaultId: 0, cancelId: 0
+      });
+      if (result.response !== 1) return;
+    }
+    const completed = await execute(action, 'apply', preview.title, backup);
+    if (action === 'backup') await saveBackupResult(id, { lastBackup: Date.now(), title: completed.title, backupError: '' });
+    return { count: completed.entries.length, entries: completed.entries.slice(0, 80), folder, applied: true };
+  });
+});
+
+async function runAutomaticBackup(game) {
+  try {
+    await withGameSaves(game, async ({ execute }) => {
+      const preview = await execute('backup', 'preview', data.savePreferences[game.id]?.title || game.name);
+      const completed = await execute('backup', 'apply', preview.title);
+      await saveBackupResult(game.id, { lastBackup: Date.now(), title: completed.title, backupError: '' });
+    });
+  } catch (error) {
+    await saveBackupResult(game.id, { backupError: error.message });
+  }
+}
 async function systemReport() {
   const cards = (await gpuModels(platform)).filter(name => typeof name === 'string').map(name => name.trim()).filter(Boolean);
   const gpu = cards.length ? cards : await app.getGPUInfo('basic').then(info => (info.gpuDevice || [])
@@ -907,13 +1098,28 @@ function gameSetupView(setup, windows) {
   return { ...setup, file: windows ? setup.windowsFile : setup.linuxFile };
 }
 
+handle('performance:save', async ({ mangoHud, gameMode, gamescope }) => {
+  if (platform !== 'linux' || !validGamescope(gamescope)) throw new Error('Configurações inválidas.');
+  await updateData(copy => {
+    copy.preferences.performance = { mangoHud: mangoHud === true, gameMode: gameMode === true, gamescope };
+  });
+  return state();
+});
+
 async function withLaunchTools(file, args, game) {
-  const tools = [['mangohud', game.mangoHud], ['gamemoderun', game.gameMode]];
+  const performance = launchPerformance(game, data.preferences.performance);
+  const tools = [['mangohud', performance.mangoHud], ['gamemoderun', performance.gameMode]];
   for (const [name, enabled] of tools) {
     if (!enabled) continue;
     const wrapper = await findLinuxCommand(name, process.env);
     if (!wrapper) throw new Error(translate('O programa {name} está ativado neste jogo, mas não foi encontrado.', { name }));
     args = [file, ...args];
+    file = wrapper;
+  }
+  if (performance.gamescope?.enabled && validGamescope(performance.gamescope)) {
+    const wrapper = await findLinuxCommand('gamescope', process.env);
+    if (!wrapper) throw new Error(translate('O programa {name} está ativado neste jogo, mas não foi encontrado.', { name: 'Gamescope' }));
+    args = [...gamescopeArguments(performance.gamescope), '--', file, ...args];
     file = wrapper;
   }
   return { file, args };
@@ -927,7 +1133,8 @@ handle('game-setup:start', async ({ id, storeId } = {}, window) => {
   }
   const game = store ? storeLauncher(storeId) : id ? getGame(id) : null;
   if (game && (game.appId || game.emulator || game.store)) throw new Error('Este jogo tem configurações gerenciadas pela sua biblioteca de origem.');
-  const setup = { id: game?.id || (store ? 'launcher-' + store.id : randomUUID()), edit: Boolean(game) };
+  const setup = { id: game?.id || (store ? 'launcher-' + store.id : randomUUID()), edit: Boolean(game),
+    inheritPerformance: inheritsPerformance(game || {}) };
   setup.defaultPrefix = defaultWinePrefix(setup.id);
   if (store) {
     setup.launcher = store.id;
@@ -945,6 +1152,7 @@ handle('game-setup:start', async ({ id, storeId } = {}, window) => {
     setup.argumentsText = (compatibility.args || game.args || []).join('\n');
     setup.mangoHud = game.mangoHud;
     setup.gameMode = game.gameMode;
+    setup.gamescope = game.gamescope;
   }
   gameSetups.set(window, setup);
   const windows = !game || Boolean(setup.windowsFile);
@@ -1020,8 +1228,9 @@ handle('game-setup:install', async ({ runner, confirmed }, window) => {
   });
   return gameSetupView(setup, true);
 });
-handle('game-setup:save', async ({ title, windows, runner, argumentsText, mangoHud, gameMode }, window) => {
+handle('game-setup:save', async ({ title, windows, runner, argumentsText, mangoHud, gameMode, gamescope, inheritPerformance }, window) => {
   const setup = getGameSetup(window);
+  if (gamescope !== undefined && !validGamescope(gamescope)) throw new Error('Configurações inválidas.');
   if (setup.launcher && !windows) throw new Error('Selecione um aplicativo com extensão .exe.');
   const file = windows ? setup.windowsFile : setup.linuxFile;
   if (!await hostExists(file, '-f')) throw new Error('Escolha o executável que deve abrir o jogo.');
@@ -1038,7 +1247,9 @@ handle('game-setup:save', async ({ title, windows, runner, argumentsText, mangoH
     const name = (typeof title === 'string' && title.trim().slice(0, 160)) || path.parse(file).name;
     const args = typeof argumentsText === 'string' ? argumentsText.slice(0, 2048).split(/\r?\n/).filter(arg => arg.trim() && !arg.includes('\0')) : [];
     const entry = { id: setup.id, file, name, source: 'Local', args, mangoHud: mangoHud === true, gameMode: gameMode === true,
-      launcher: setup.launcher };
+      inheritPerformance: inheritPerformance === true,
+      gamescope: gamescope?.enabled ? { enabled: true, input: gamescope.input, output: gamescope.output,
+        fps: gamescope.fps, filter: gamescope.filter, grabCursor: gamescope.grabCursor === true } : undefined, launcher: setup.launcher };
     const index = copy.games.findIndex(game => game.id === setup.id);
     if (index === -1) {
       if (setup.edit) throw new Error('Jogo não encontrado. Atualize a biblioteca.');
@@ -1227,10 +1438,136 @@ handle('proton:maintain-prefix', async ({ id, action, components, confirmed }) =
   }, { allowMissing: action === 'restore' });
   return protonSettings(id);
 });
+function trackGameSession(game) {
+  let started;
+  let endPresence;
+  return {
+    onSpawn() {
+      started = Date.now();
+      monitoredGames.set(game.id, (monitoredGames.get(game.id) || 0) + 1);
+      endPresence = discordPresence.start(romAssets.get(game.id)?.name || game.name, started);
+    },
+    onClose(code, signal) {
+      endPresence?.();
+      const ended = Date.now();
+      if (started) {
+        const remaining = (monitoredGames.get(game.id) || 1) - 1;
+        if (remaining) monitoredGames.set(game.id, remaining);
+        else monitoredGames.delete(game.id);
+      }
+      if (!started) return;
+      if (code === 0 && !signal && !monitoredGames.has(game.id) && data.savePreferences[game.id]?.automatic) {
+        void runAutomaticBackup(game).catch(error => console.error('Failed to report automatic backup:', error));
+      }
+      if (ended - started < 10000) return;
+      const session = {
+        id: game.id, name: romAssets.get(game.id)?.name || game.name,
+        source: romAssets.get(game.id)?.system || game.emulator || game.source || 'Local',
+        started, ended
+      };
+      updateData(copy => { copy.sessions.push(session); })
+        .then(() => broadcast('game:sessions', data.sessions))
+        .catch(error => console.error('Failed to save game session:', error));
+    }
+  };
+}
+
+async function importedLaunchContext(game) {
+  let reference = game.external;
+  if (platform === 'linux' && reference.provider === 'heroic' && !reference.variant) {
+    const { entries } = await localLauncherGames('heroic').catch(() => ({ entries: [] }));
+    const matches = entries.filter(entry => sameExternalGame(entry.external, reference));
+    reference = (matches.find(entry => entry.external.variant === 'native') || matches[0])?.external || reference;
+  }
+  const heroicFile = data.preferences.heroicExecutable;
+  const options = {
+    platform, findCommand: name => findLinuxCommand(name, process.env),
+    run: (command, args) => runHostTool(command, args, { timeout: 4000, windowsHide: true }),
+    launch: launchChecked,
+    heroicFile: reference.provider === 'heroic' && heroicFile && await runnable(heroicFile) ? heroicFile : undefined,
+    verifyUrl: async url => {
+      if (platform === 'linux') return;
+      try {
+        const handler = await app.getApplicationInfoForProtocol(url);
+        if (!/^heroic\b/i.test(handler.name) && !/^heroic\b/i.test(path.basename(handler.path || ''))) {
+          throw new Error('Invalid Heroic handler');
+        }
+      } catch {
+        throw new Error('O sistema não conseguiu abrir o Heroic. Vincule o executável em Importar bibliotecas.');
+      }
+    },
+    openUrl: url => openWebLink(url, shell)
+  };
+  return { reference, options };
+}
+
+handle('game:prepare', async (id, window) => {
+  const game = getGame(id);
+  const checks = [game.name];
+  const check = (label, passed) => checks.push((passed ? '✓ ' : '✗ ') + translate(label));
+  try {
+    const compatibility = data.gameProton[id] || {};
+    if (game.external) {
+      const { reference, options } = await importedLaunchContext(game);
+      await resolveImportedLaunch(reference, options);
+      check('Launcher de origem disponível', true);
+    } else if (game.emulator) {
+      check('Arquivo do jogo disponível', await fileExists(game.file));
+      if (game.core) check('Núcleo do RetroArch disponível', await fileExists(game.core));
+      if (game.emulator !== 'android') {
+        if (!await runnable(detected[game.emulator]?.file)) await scan();
+        check('Emulador disponível', await runnable(detected[game.emulator]?.file));
+      }
+    } else if (game.appId || game.steamShortcut) {
+      if (!await runnable(detected.steam?.file)) await scan();
+      check('Steam disponível', await runnable(detected.steam?.file));
+    } else if (platform === 'linux' && (isWindowsGame(game) || compatibility.executable)) {
+      checks.push(diagnosticReport(await readGameDiagnostics(id), translate));
+    } else if (game.store) {
+      const config = await linuxStore(game.store);
+      check('Loja pronta para iniciar o jogo', config.ready && config.installable);
+    } else {
+      check('Executável disponível', await runnable(game.file));
+      if (platform === 'linux') check('Permissão de execução', await hostExists(game.file, '-x'));
+    }
+    if (platform === 'linux' && !game.external && !game.store && !game.appId && !game.steamShortcut && !game.emulator) {
+      await withLaunchTools(game.file, [], game);
+      check('Ferramentas de desempenho configuradas disponíveis', true);
+    }
+  } catch (error) {
+    check(error.message, false);
+  }
+  if (lastLaunchFailures.has(id)) {
+    checks.push('', translate('Última falha de inicialização'), lastLaunchFailures.get(id));
+  }
+  const report = checks.join('\n');
+  lastDiagnosticReports.set(window, { id, report });
+  return { report };
+});
+
 async function playGame(id, window) {
   const game = getGame(id);
+  if (saveJobs.has(id)) throw new Error('Já existe uma operação de saves em andamento.');
+  if (game.external) {
+    const { reference, options } = await importedLaunchContext(game);
+    await launchImportedGame(reference, options);
+    await updateData(copy => {
+      copy.played[id] = Date.now();
+      if (reference !== game.external) {
+        const entry = copy.games.find(item => item.id === id);
+        if (entry) entry.external = reference;
+      }
+    });
+    return state();
+  }
+  const tracking = game.launcher || game.store || game.appId || game.steamShortcut ? {} : trackGameSession(game);
   const compatibility = data.gameProton[id] || {};
+  const profiles = data.modProfiles[id];
+  const profileId = profiles?.active;
   const storeStatus = reason => {
+    if (['windows-dll', 'windows-exit', 'runner'].includes(reason)) {
+      lastLaunchFailures.set(id, translate(reason === 'windows-dll' ? 'O Windows indicou uma DLL ausente.' : 'O jogo ou o programa de inicialização encerrou com erro.'));
+    }
     const stage = reportStage(reason);
     if (stage) lastLaunchStages.set(id, stage);
     else lastLaunchStages.delete(id);
@@ -1260,7 +1597,7 @@ async function playGame(id, window) {
     }
     const system = romAssets.get(id)?.system;
     await launch(target.file, [...target.args, ...romArguments(game, { system, passthrough: data.dolphinPassthrough })],
-      { visible: game.emulator === 'dolphin' });
+      { ...tracking, visible: game.emulator === 'dolphin' });
   } else if (game.appId || game.steamShortcut) {
     const steam = detected.steam;
     if (!steam) throw new Error('A Steam não foi detectada. Vincule o executável em Lojas.');
@@ -1296,7 +1633,7 @@ async function playGame(id, window) {
       });
       const ids = runner.environment.PROTONPATH ? await umuGameEnvironment(game, compatibility, data.gameDetails[id]) : {};
       const environment = { ...compatibility.variables, ...runner.environment, ...ids };
-      const args = compatibility.args || game.args || [];
+      const args = launchArguments(compatibility.args || game.args, profiles, profileId);
       if (game.store) {
         return withStore(game.store, async config => {
           if (!config.ready) throw Object.assign(new Error('Instale o componente da loja para continuar.'), { launchStage: 'dependency' });
@@ -1309,13 +1646,14 @@ async function playGame(id, window) {
       let reason;
       storeStatus('runner-start');
       await launchStage('game', () => launch(command.file, command.args, {
-        hostCwd: cwd, environment,
+        hostCwd: cwd, environment, onSpawn: tracking.onSpawn,
         onLine(line) {
           const found = linuxStores.launchReason(line);
           if (found && (!reason || found !== 'runtime')) reason = found;
         },
         onClose(code, signal) {
           onClose();
+          tracking.onClose?.(code, signal);
           if (reason || code || signal) storeStatus(reason || 'runner');
         }
       }));
@@ -1325,23 +1663,29 @@ async function playGame(id, window) {
   } else if (platform === 'linux') {
     if (!await runnable(game.file)) throw new Error('O executável foi movido ou removido.');
     const cwd = path.dirname(game.file);
-    const command = await withLaunchTools(game.file, game.args || [], game);
-    await launch(command.file, command.args, { cwd, hostCwd: cwd });
+    const command = await withLaunchTools(game.file, launchArguments(game.args, profiles, profileId), game);
+    await launch(command.file, command.args, { ...tracking, cwd, hostCwd: cwd });
   } else {
     if (!await runnable(game.file)) throw new Error('O executável foi movido ou removido.');
-    if (platform === 'win32' && /\.exe$/i.test(game.file)) {
+    if (platform === 'win32' && profileId) {
+      await launch(game.file, launchArguments(game.args, profiles, profileId), {
+        ...tracking, cwd: path.dirname(game.file), visible: true
+      });
+    } else if (platform === 'win32' && /\.exe$/i.test(game.file)) {
       const shellLaunch = Boolean(data.recomp[id]) || await fileExists(path.join(path.dirname(game.file), 'launcher.ini'));
       await launchWindowsPortable(game.file, code => {
         if (code) storeStatus(code === 3221225781 || code === -1073741515 ? 'windows-dll' : 'windows-exit');
-      }, { shellLaunch });
-    } else await launch(game.file);
+      }, { ...tracking, shellLaunch });
+    } else await launch(game.file, [], tracking);
   }
   if (!game.launcher) await updateData(copy => { copy.played[id] = Date.now(); });
   return state();
 }
 handle('game:play', async (id, window) => {
+  lastLaunchFailures.delete(id);
   try { return await playGame(id, window); }
   catch (error) {
+    lastLaunchFailures.set(id, translate(error.message));
     if (platform !== 'linux') throw error;
     const message = error.message || '';
     const stage = /\bumu-launcher\b|Steam Linux Runtime/i.test(error.message) ? 'runtime' : error.launchStage ||
@@ -1408,6 +1752,41 @@ handle('game:uninstall', async (id, window) => {
   });
   return state();
 });
+handle('game:status', async ({ id, provider, status }) => {
+  if (!validGameStatus(status)) throw new Error('Configurações inválidas.');
+  if (provider) {
+    if (!Object.hasOwn(data.ownedStoreGames, provider) || !data.ownedStoreGames[provider].some(game => game.id === id)) {
+      throw new Error('Jogo não encontrado. Atualize a biblioteca.');
+    }
+    id = provider + '-' + id;
+  } else getGame(id);
+  await updateData(copy => {
+    if (status) copy.gameStatuses[id] = status;
+    else delete copy.gameStatuses[id];
+  });
+  return state();
+});
+handle('game:mods', async ({ id, profileId, action, name, argumentsText }) => {
+  const game = getGame(id);
+  if (!['win32', 'linux'].includes(platform) || game.emulator || game.appId || game.steamShortcut || game.store || game.external || game.launcher ||
+      !['add', 'edit', 'remove', 'select'].includes(action)) throw new Error('Configurações inválidas.');
+  await updateData(copy => {
+    const profiles = copy.modProfiles[id] || (copy.modProfiles[id] = { items: [], active: '' });
+    const existing = profiles.items.find(item => item.id === profileId);
+    if (action === 'add') {
+      if (profiles.items.length >= 20) throw new Error('Limite de perfis de mods atingido.');
+      profiles.items.push({ id: randomUUID(), ...modProfile(name, argumentsText) });
+    } else if (action === 'select' && (!profileId || existing)) {
+      profiles.active = existing?.id || '';
+    } else if (action === 'remove' && existing) {
+      profiles.items = profiles.items.filter(item => item.id !== profileId);
+      if (profiles.active === profileId) profiles.active = '';
+    } else if (action === 'edit' && existing) {
+      Object.assign(existing, modProfile(name, argumentsText));
+    } else throw new Error('Configurações inválidas.');
+  });
+  return state();
+});
 handle('game:favorite', async id => {
   getGame(id);
   await updateData(copy => {
@@ -1430,6 +1809,9 @@ handle('game:remove', async id => {
     delete copy.gameDetails[id];
     delete copy.gridCovers[id];
     delete copy.recomp[id];
+    delete copy.gameStatuses[id];
+    delete copy.savePreferences[id];
+    delete copy.modProfiles[id];
     if (copy.featured?.gameId === id) copy.featured.gameId = '';
   });
   romAssets.delete(id);
@@ -1601,11 +1983,12 @@ handle('game:info-source', async id => {
     await shell.openExternal(url);
   }
 });
-handle('game:compatibility', ({ id, provider }) => {
+handle('game:compatibility', ({ id, provider, knownOnly }) => {
   const game = provider ? (Object.hasOwn(data.ownedStoreGames, provider) &&
     data.ownedStoreGames[provider]?.find(entry => entry.id === id)) : getGame(id);
   if (!game || game.emulator || game.launcher) throw new Error('Jogo não encontrado. Atualize a biblioteca.');
-  return getCompatibility({ ...game, info: provider ? undefined : data.gameDetails[id] }, languageFor(systemLocale()));
+  return getCompatibility({ ...game, appId: game.appId || (provider === 'steam' ? game.id : undefined),
+    info: provider ? undefined : data.gameDetails[id] }, languageFor(systemLocale()), { knownOnly: knownOnly === true });
 });
 handle('game:compatibility-link', id => openWebLink(protonDBPage(id), shell));
 handle('rom:add', async ({ emulator, folder }, window) => {
@@ -1627,6 +2010,10 @@ handle('rom:add', async ({ emulator, folder }, window) => {
     const entries = await fs.readdir(root, { withFileTypes: true });
     candidates = entries.filter(entry => entry.isFile()).map(entry => path.join(root, entry.name));
     if (emulator === 'rpcs3') candidates.push(path.join(root, 'PS3_GAME', 'USRDIR', 'EBOOT.BIN'));
+    if (emulator === 'xenia') {
+      candidates = candidates.filter(file => /(?:\.iso$|[\\/]default\.xex$)/i.test(file));
+      candidates.push(...entries.filter(entry => entry.isDirectory()).map(entry => path.join(root, entry.name, 'default.xex')));
+    }
   }
   const files = [];
   for (const file of candidates) {
@@ -1656,7 +2043,8 @@ handle('rom:add', async ({ emulator, folder }, window) => {
         continue;
       }
       const parent = path.dirname(file);
-      const title = /^eboot\.bin$/i.test(path.basename(file)) ? path.basename(emulator === 'rpcs3' &&
+      const title = emulator === 'xenia' && /^default\.xex$/i.test(path.basename(file)) ? path.basename(parent) :
+        /^eboot\.bin$/i.test(path.basename(file)) ? path.basename(emulator === 'rpcs3' &&
         path.basename(parent).toUpperCase() === 'USRDIR' && path.basename(path.dirname(parent)).toUpperCase() === 'PS3_GAME'
         ? path.dirname(path.dirname(parent)) : parent) : path.parse(file).name;
       const name = cleanTitle(title) || title;

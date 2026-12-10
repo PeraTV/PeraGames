@@ -37,6 +37,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.23.0" date="2026-12-10">
+      <description>
+        <p>Game status filters, playtime statistics, library imports, launch diagnostics, save backup history, and per-game performance settings.</p>
+      </description>
+    </release>
     <release version="0.22.13" date="2026-11-27">
       <description>
         <p>Removed the built-in Lutris and Playnite listings and shortcuts.</p>

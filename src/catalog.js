@@ -1,5 +1,7 @@
 'use strict';
 
+const classicSystems = require('./classic-systems');
+
 const stores = [
   {
     id: 'afterburner', name: 'MSI Afterburner', category: 'Ferramentas',
@@ -160,14 +162,21 @@ const stores = [
   }
 ];
 
+stores.push({
+  id: 'magpie', name: 'Magpie', category: 'Ferramentas', icon: 'controller',
+  description: 'Aplique FSR e outros filtros a jogos em janela no Windows.',
+  website: 'https://github.com/Blinue/Magpie', windowsUrl: 'https://github.com/Blinue/Magpie/releases/latest',
+  windowsPaths: ['Magpie/Magpie.exe']
+});
+
 const romFormats = {
   android: ['lnk'],
   dolphin: ['iso', 'gcm', 'rvz', 'wia', 'wbfs', 'ciso', 'gcz', 'wad', 'm3u'],
   pcsx2: ['iso', 'bin', 'cue', 'chd', 'cso', 'zso', 'gz', 'm3u'],
   ppsspp: ['iso', 'cso', 'chd', 'pbp', 'elf', 'prx'],
   rpcs3: ['bin', 'elf', 'self'], shadps4: ['bin', 'elf'], xemu: ['iso'], xenia: ['iso', 'xex'],
-  retroarch: ['nes', 'sfc', 'smc', 'gb', 'gbc', 'gba', 'n64', 'z64', 'v64', 'nds', 'md', 'gen',
-    'sms', 'gg', 'pce', 'a26', 'ngp', 'ws', 'cue', 'chd', 'iso', 'bin', 'm3u', 'zip', '7z']
+  retroarch: [...classicSystems.flatMap(([, , , extensions]) => extensions),
+    'cue', 'chd', 'iso', 'bin', 'm3u', 'zip', '7z']
 };
 
 function romArguments(game, { system, passthrough } = {}) {

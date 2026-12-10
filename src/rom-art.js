@@ -2,6 +2,7 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const classicSystems = require('./classic-systems');
 
 const discIdPattern = /(?:^|[\s[(_-])([A-Z][A-Z0-9]{3}\d{2})(?=$|[\s\])_-])/i;
 const regions = { E: 'US', P: 'EN', X: 'EN', Y: 'EN', J: 'JA', K: 'KO', D: 'DE', F: 'FR', I: 'IT', S: 'ES', U: 'AU' };
@@ -48,13 +49,6 @@ async function readDiscIdentity(file) {
   }
 }
 
-const retroSystems = {
-  nes: 'Nintendo - Nintendo Entertainment System', sfc: 'Nintendo - Super Nintendo Entertainment System',
-  smc: 'Nintendo - Super Nintendo Entertainment System', gb: 'Nintendo - Game Boy', gbc: 'Nintendo - Game Boy Color',
-  gba: 'Nintendo - Game Boy Advance', n64: 'Nintendo - Nintendo 64', z64: 'Nintendo - Nintendo 64',
-  md: 'Sega - Mega Drive - Genesis', gen: 'Sega - Mega Drive - Genesis'
-};
-
 function libretroArt(platform, names, kind) {
   if (!platform) return [];
   return [...new Set(names)].map(name => 'https://thumbnails.libretro.com/' + encodeURIComponent(platform) +
@@ -82,10 +76,11 @@ async function romArtwork(game) {
     return { name, system, art, id, screens: libretroArt(consoleName, titles, 'Named_Snaps') };
   }
   const extension = path.extname(game.file).slice(1).toLowerCase();
-  const platform = { pcsx2: 'Sony - PlayStation 2', ppsspp: 'Sony - PlayStation Portable' }[game.emulator] || retroSystems[extension];
+  const classic = game.emulator === 'retroarch' && classicSystems.find(([, , , formats]) => formats.includes(extension));
+  const platform = classic?.[2] || { pcsx2: 'Sony - PlayStation 2', ppsspp: 'Sony - PlayStation Portable' }[game.emulator];
   const files = [...new Set([filename, name + ' (USA)', name + ' (Europe)', name])];
   return {
-    name, system: game.emulator, art: libretroArt(platform, files, 'Named_Boxarts'),
+    name, system: classic?.[0] || game.emulator, art: libretroArt(platform, files, 'Named_Boxarts'),
     screens: libretroArt(platform, files.slice(0, 2), 'Named_Snaps')
   };
 }
