@@ -4,7 +4,7 @@
 
 O PeraGames reúne jogos de PC, emuladores e atalhos de lojas em uma biblioteca. Use a interface de desktop ou o Modo TV com teclado, mouse ou controle.
 
-![Tela inicial do PeraGames](docs/screenshots/home.jpg)
+![Tela inicial do PeraGames na paleta Vinho e âmbar](docs/screenshots/home-wine-amber.png)
 
 ## Novidades da versão 0.22.11
 
@@ -75,9 +75,15 @@ Para **EA app**, **Battle.net** e **Ubisoft Connect** no Linux, abra a ficha em 
 Para configurar o SteamGridDB, abra **Configurações → Integrações → Obter chave no SteamGridDB** e entre com a Steam. Nas preferências do SteamGridDB, abra **API**, clique em **Generate API Key** e copie a chave. Volte ao PeraGames, cole no campo **Chave de API do SteamGridDB** e selecione **Salvar chave**.
 
 | | |
+| **Vinho e âmbar · Paleta original** | **Azul oceano · Paleta alternativa** |
 | --- | --- |
-| **Biblioteca de PC**<br>![Biblioteca de PC](docs/screenshots/library.jpg) | **Lojas e ferramentas**<br>![Lojas e ferramentas](docs/screenshots/stores.jpg) |
-| **Central de emulação**<br>![Central de emulação](docs/screenshots/emulators.jpg) | **Sinopse e favoritos**<br>![Ficha de jogo](docs/screenshots/game-details.jpg) |
+| ![Início em Vinho e âmbar](docs/screenshots/home-wine-amber.png) | ![Início em Azul oceano](docs/screenshots/home-ocean-blue.png) |
+| ![Configurações em Vinho e âmbar](docs/screenshots/settings-wine-amber.png) | ![Configurações em Azul oceano](docs/screenshots/settings-ocean-blue.png) |
+
+| **Biblioteca de PC** | **Central de emulação** |
+| --- | --- |
+| ![Biblioteca de PC em Azul oceano](docs/screenshots/library-ocean-blue.png) | ![Central de emulação em Azul oceano](docs/screenshots/emulators-ocean-blue.png) |
+| **Ficha do jogo**<br>![Ficha do jogo em Azul oceano](docs/screenshots/game-details-ocean-blue.png) | **Lojas e ferramentas**<br>![Lojas e ferramentas](docs/screenshots/stores.jpg) |
 | **Destaque personalizado**<br>![Personalização do destaque](docs/screenshots/spotlight.jpg) | **Paletas de cores**<br>![Paletas de cores](docs/screenshots/palettes.jpg) |
 | **Contas de jogos**<br>![Configurações de contas de jogos](docs/screenshots/game-accounts.jpg) | **Inicialização do Modo TV**<br>![Configurações de inicialização do Modo TV](docs/screenshots/tv-startup.jpg) |
 
