@@ -1,8 +1,8 @@
 {
-  "version": "0.23.1",
+  "version": "0.23.2",
   "changes": [
-    "Vidro fosco opcional com intensidade ajustável e interruptores independentes para o desktop e para as Configurações.",
-    "Seletor rápido de vidro fosco na Paleta de cores e barra superior alinhada à largura da janela.",
-    "No Windows, atalho opcional do botão Home em controles Xbox compatíveis com XInput. Um toque abre o Modo TV e dois toques voltam à Biblioteca e pedem o fechamento do jogo aberto diretamente pelo PeraGames."
+    "Atalho opcional do botão Home no Linux, inclusive no Flatpak, para controles compatíveis reconhecidos pelo sistema.",
+    "Um toque abre o Modo TV. Dois toques voltam à Biblioteca e podem pedir o fechamento do jogo iniciado pelo PeraGames quando a janela usa X11 ou XWayland e o wmctrl está instalado.",
+    "Novas capturas no GitHub mostram o vidro fosco e a regulagem de intensidade na paleta Violeta."
   ]
 }
