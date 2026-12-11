@@ -1,12 +1,8 @@
 {
-  "version": "0.23.0",
+  "version": "0.23.1",
   "changes": [
-    "Biblioteca com cabeçalho fixo, capinhas renovadas, classificação ProtonDB e filtros por status.",
-    "Estatísticas de tempo jogado e sessões nos jogos que o PeraGames consegue acompanhar.",
-    "Importação de bibliotecas do Heroic no Windows e de Heroic, Lutris e Faugus no Linux, incluindo Flatpak.",
-    "Configurações reorganizadas, correções nas cores dos temas e logos por sistema no catálogo de emuladores.",
-    "Atividade automática e personalizada no Discord, diagnóstico de inicialização e perfis de argumentos para mods em jogos locais.",
-    "Histórico de backups e restauração com Ludusavi, com backup automático para jogos locais acompanhados pelo PeraGames.",
-    "Configurações de desempenho globais e por jogo no Linux, incluindo MangoHud, GameMode e Gamescope com FSR 1.0."
+    "Vidro fosco opcional com intensidade ajustável e interruptores independentes para o desktop e para as Configurações.",
+    "Seletor rápido de vidro fosco na Paleta de cores e barra superior alinhada à largura da janela.",
+    "No Windows, atalho opcional do botão Home em controles Xbox compatíveis com XInput. Um toque abre o Modo TV e dois toques voltam à Biblioteca e pedem o fechamento do jogo aberto diretamente pelo PeraGames."
   ]
 }

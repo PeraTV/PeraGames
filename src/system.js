@@ -395,7 +395,7 @@ function launch(file, args = [], { cwd = path.dirname(file), visible = false, en
       stream.on('end', () => { if (remainder) onLine(remainder); });
     }
     child.once('error', reject);
-    if (onSpawn) child.once('spawn', onSpawn);
+    if (onSpawn) child.once('spawn', () => onSpawn(child, file));
     if (onClose) child.once('close', onClose);
     if (signal) {
       let force;

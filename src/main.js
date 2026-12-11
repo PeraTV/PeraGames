@@ -5,6 +5,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { createHomePressHandler, monitorHomeButton, requestCloseGame } = require('./controller-home');
 const { stores, romFormats, romArguments } = require('./catalog');
 const { getSteamRoots, steamGames, steamShortcuts, gpuModels, steamDownloads, detectStores, fileExists, launch, isMacBundle, macApps, findLinuxCommand,
   openWebLink, flathubId, installFlatpak, openLinuxSoftware, runHostTool, launchChecked, launchWindowsPortable } = require('./system');
@@ -48,7 +49,9 @@ const isAmazonInstaller = file => /^amazongamessetup(?: ?\(\d+\))?\.exe$/i.test(
 const storeDownload = ({ id, windowsUrl, linuxUrl, website }) =>
   platform === 'win32' ? windowsUrl : platform === 'darwin' ? (macApps[id] ? website || windowsUrl : '') : linuxUrl;
 const runnable = async file => await fileExists(file) || (platform === 'darwin' && await isMacBundle(file));
-const defaultPreferences = { locale: 'system', zoom: 100, motion: false, titles: false, color: false, installDirectory: '', discordApplicationId: '' };
+const defaultPreferences = { locale: 'system', zoom: 100, motion: false, titles: false, color: false, glass: false, glassStrength: 50,
+  installDirectory: '', discordApplicationId: '' };
+let supportsWindowAcrylic = platform === 'win32' && Number(os.release().split('.')[2]) >= 22621;
 const emptyData = () => ({
   games: [], roms: [], apps: {}, favorites: [], played: {}, sessions: [], recomp: {}, featured: null, customStores: [],
   gameCovers: {}, gameBackdrops: {}, gameDetails: {}, gameStatuses: {}, savePreferences: {}, modProfiles: {}, steamPrograms: [],
@@ -64,6 +67,48 @@ let steamKey = '';
 const canSaveSecret = async () => await safeStorage?.isAsyncEncryptionAvailable() &&
   (platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend()));
 const windows = new Map();
+let stopHomeMonitor;
+let latestPlay;
+let closingFromController = false;
+
+const homePresses = createHomePressHandler(action => {
+  void openFromController(action).catch(error => console.error('Controller shortcut failed:', error.message));
+});
+
+function configureHomeShortcut() {
+  stopHomeMonitor?.();
+  stopHomeMonitor = undefined;
+  homePresses.reset();
+  if (platform !== 'win32' || data.preferences.controllerHome !== true) return;
+  stopHomeMonitor = monitorHomeButton(homePresses.press, () => {
+    homePresses.reset();
+    broadcast('controller:home', { message: 'O Windows não disponibilizou o atalho do botão Home.' });
+  });
+}
+
+async function openFromController(action) {
+  if (data.preferences.controllerHome !== true || closingFromController) return;
+  let message;
+  if (action === 'desktop') {
+    closingFromController = true;
+    try {
+      if (latestPlay?.opening || latestPlay?.external ||
+          latestPlay?.session && !await requestCloseGame(latestPlay.session, runHostTool)) {
+        message = 'O jogo precisa ser fechado pelo próprio menu.';
+      }
+    } finally {
+      closingFromController = false;
+    }
+  }
+  if (data.preferences.controllerHome !== true) return;
+  const window = BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
+  if (!window || window.isDestroyed()) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+  window.webContents.send('controller:home', { action, message });
+}
+
 function broadcast(channel, value) {
   for (const window of windows.values()) if (!window.isDestroyed()) window.webContents.send(channel, value);
 }
@@ -261,6 +306,7 @@ function state() {
   }
   return {
     platform,
+    supportsWindowAcrylic,
     sessions: data.sessions,
     discordStatus: discordPresence.status(),
     gridConfigured: Boolean(gridKey),
@@ -323,6 +369,18 @@ function samePath(first, second) {
   return platform === 'win32' ? first.toLowerCase() === second.toLowerCase() : first === second;
 }
 
+function applyWindowBackdrop(window) {
+  if (!supportsWindowAcrylic) return;
+  try {
+    const glass = data.preferences.glass === true;
+    window.setBackgroundMaterial(glass ? 'acrylic' : 'auto');
+    window.setBackgroundColor(glass ? '#00000000' : '#1c0811');
+  } catch {
+    supportsWindowAcrylic = false;
+    window.setBackgroundColor('#1c0811');
+  }
+}
+
 function createWindow() {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize;
   const window = new BrowserWindow({
@@ -333,6 +391,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), sandbox: true, contextIsolation: true, nodeIntegration: false,
       zoomFactor: data.preferences.zoom / 100 }
   });
+  applyWindowBackdrop(window);
   windows.set(window.webContents.id, window);
   const id = window.webContents.id;
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -367,13 +426,24 @@ handle('window:control', (action, window) => {
 
 handle('catalog:refresh', async () => { await scan(); return state(); });
 handle('app:locale', systemLocale);
-handle('app:preferences', async ({ locale, zoom, motion, titles, color }, window) => {
-  if (!['system', 'pt-BR', 'en'].includes(locale) || !Number.isInteger(zoom) || zoom < 60 || zoom > 200) {
+handle('app:preferences', async ({ locale, zoom, motion, titles, color, glass, glassSettings, glassStrength, controllerHome }, window) => {
+  if (!['system', 'pt-BR', 'en'].includes(locale) || !Number.isInteger(zoom) || zoom < 60 || zoom > 200 ||
+      (glassStrength !== undefined && (!Number.isInteger(glassStrength) || glassStrength < 0 || glassStrength > 100))) {
     throw new Error('Configurações inválidas.');
   }
+  const previousGlass = data.preferences.glass;
+  const previousControllerHome = data.preferences.controllerHome;
   await updateData(copy => {
     Object.assign(copy.preferences, { locale, zoom, motion: motion === true, titles: titles === true, color: color === true });
+    if (typeof glass === 'boolean') copy.preferences.glass = glass;
+    if (typeof glassSettings === 'boolean') copy.preferences.glassSettings = glassSettings;
+    if (glassStrength !== undefined) copy.preferences.glassStrength = glassStrength;
+    if (platform === 'win32' && typeof controllerHome === 'boolean') copy.preferences.controllerHome = controllerHome;
   });
+  if (previousGlass !== data.preferences.glass) {
+    for (const liveWindow of windows.values()) applyWindowBackdrop(liveWindow);
+  }
+  if (previousControllerHome !== data.preferences.controllerHome) configureHomeShortcut();
   window.webContents.setZoomFactor(zoom / 100);
   return state();
 });
@@ -1438,16 +1508,21 @@ handle('proton:maintain-prefix', async ({ id, action, components, confirmed }) =
   }, { allowMissing: action === 'restore' });
   return protonSettings(id);
 });
-function trackGameSession(game) {
+function trackGameSession(game, playRequest) {
   let started;
   let endPresence;
   return {
-    onSpawn() {
+    onSpawn(child, file) {
       started = Date.now();
+      if (platform === 'win32' && path.isAbsolute(file) && /\.exe$/i.test(file)) {
+        playRequest.session = { child, file, started };
+      }
       monitoredGames.set(game.id, (monitoredGames.get(game.id) || 0) + 1);
       endPresence = discordPresence.start(romAssets.get(game.id)?.name || game.name, started);
     },
     onClose(code, signal) {
+      playRequest.exited = true;
+      playRequest.session = undefined;
       endPresence?.();
       const ended = Date.now();
       if (started) {
@@ -1545,9 +1620,10 @@ handle('game:prepare', async (id, window) => {
   return { report };
 });
 
-async function playGame(id, window) {
+async function playGame(id, window, playRequest) {
   const game = getGame(id);
   if (saveJobs.has(id)) throw new Error('Já existe uma operação de saves em andamento.');
+  playRequest.external = Boolean(game.external || game.launcher || game.store || game.appId || game.steamShortcut || game.emulator === 'android');
   if (game.external) {
     const { reference, options } = await importedLaunchContext(game);
     await launchImportedGame(reference, options);
@@ -1560,7 +1636,7 @@ async function playGame(id, window) {
     });
     return state();
   }
-  const tracking = game.launcher || game.store || game.appId || game.steamShortcut ? {} : trackGameSession(game);
+  const tracking = playRequest.external ? {} : trackGameSession(game, playRequest);
   const compatibility = data.gameProton[id] || {};
   const profiles = data.modProfiles[id];
   const profileId = profiles?.active;
@@ -1676,6 +1752,7 @@ async function playGame(id, window) {
       await launchWindowsPortable(game.file, code => {
         if (code) storeStatus(code === 3221225781 || code === -1073741515 ? 'windows-dll' : 'windows-exit');
       }, { ...tracking, shellLaunch });
+      playRequest.external = !playRequest.session && !playRequest.exited;
     } else await launch(game.file, [], tracking);
   }
   if (!game.launcher) await updateData(copy => { copy.played[id] = Date.now(); });
@@ -1683,8 +1760,16 @@ async function playGame(id, window) {
 }
 handle('game:play', async (id, window) => {
   lastLaunchFailures.delete(id);
-  try { return await playGame(id, window); }
+  const previousPlay = latestPlay;
+  const request = { opening: true };
+  latestPlay = request;
+  try {
+    const result = await playGame(id, window, request);
+    request.opening = false;
+    return result;
+  }
   catch (error) {
+    if (latestPlay === request) latestPlay = previousPlay;
     lastLaunchFailures.set(id, translate(error.message));
     if (platform !== 'linux') throw error;
     const message = error.message || '';
@@ -2077,9 +2162,14 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     await loadData();
     await createWindow();
+    configureHomeShortcut();
   }).catch(error => {
     dialog.showErrorBox('PeraGames', 'Falha ao iniciar: ' + error.message);
     app.quit();
   });
   app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', () => {
+    stopHomeMonitor?.();
+    homePresses.reset();
+  });
 }
