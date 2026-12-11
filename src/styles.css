@@ -399,6 +399,27 @@ dialog select, dialog input, dialog textarea { width: 100%; min-height: 38px; bo
 #feature-form .favorite-filter { display: flex; gap: 8px; }
 #feature-autoplay { width: 16px; height: 16px; min-height: 0; margin: 0; }
 #palette-dialog { width: min(480px, 94vw); }
+#palette-glass { width: 100%; margin-top: 12px; }
+#palette-glass[aria-pressed="true"] {
+  color: var(--amber);
+  border-color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 15%, var(--surface));
+}
+.theater-on :is(#palette-glass, #palette-glass-adjustment) { display: none; }
+.glass-adjustment { margin-top: 10px; }
+dialog .glass-adjustment label {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0;
+}
+.glass-adjustment output { color: var(--amber); font-variant-numeric: tabular-nums; }
+dialog .glass-adjustment input[type="range"] {
+  padding: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+dialog .glass-adjustment input:disabled { opacity: .5; cursor: default; }
 .palette-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 15px; }
 .palette-options button { display: flex; align-items: center; gap: 9px; }
 .palette-options button[aria-pressed="true"] { border-color: var(--swatch-accent); }
@@ -726,4 +747,72 @@ body[data-reduced-motion] *, body[data-reduced-motion] *::before, body[data-redu
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.preferences-glass-note { color: var(--muted); font-size: .9rem; }
+#desktop-ambient { display: none; }
+
+@media not (prefers-reduced-transparency: reduce) {
+  :root:has(body[data-glass][data-window-acrylic]:not(.theater-on)) {
+    background: transparent;
+  }
+  body[data-glass]:not(.theater-on) {
+    --glass-top: color-mix(in srgb, var(--surface) 49%, transparent);
+    --glass-bottom: color-mix(in srgb, var(--bg) 57%, transparent);
+    --glass-toolbar: color-mix(in srgb, var(--surface) 54%, transparent);
+    --glass-line: color-mix(in srgb, var(--amber) 42%, var(--line));
+    isolation: isolate;
+    border: 1px solid var(--glass-line);
+    border-radius: 13px;
+    background: radial-gradient(ellipse at 16% 0, color-mix(in srgb, var(--amber) 24%, var(--bg)), var(--bg) 66%);
+  }
+  body[data-glass][data-window-acrylic]:not(.theater-on) {
+    --glass-top: color-mix(in srgb, var(--surface) calc(72% - var(--glass-strength, 50) * .60%), transparent);
+    --glass-bottom: color-mix(in srgb, var(--bg) calc(82% - var(--glass-strength, 50) * .58%), transparent);
+    --glass-toolbar: color-mix(in srgb, var(--surface) calc(75% - var(--glass-strength, 50) * .58%), transparent);
+    background: transparent;
+  }
+  body[data-glass]:not(.theater-on) #desktop-ambient:not([hidden]) {
+    display: block;
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scale(1.12);
+    filter: blur(calc(var(--glass-strength, 50) * .78px)) saturate(1.3);
+    opacity: .82;
+    pointer-events: none;
+  }
+  body[data-glass]:not(.theater-on) main {
+    background: linear-gradient(140deg, var(--glass-top), var(--glass-bottom));
+  }
+  body[data-glass]:not(.theater-on) .titlebar {
+    margin-inline: 0;
+    padding-inline: 26px;
+    background: var(--glass-toolbar);
+    border-color: var(--glass-line);
+  }
+  body[data-glass]:not(.theater-on) .library-sticky {
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(calc(var(--glass-strength, 50) * .36px));
+  }
+  body[data-glass]:not(.theater-on) dialog:not(#preferences-dialog),
+  #preferences-dialog[data-glass-settings] {
+    background: color-mix(in srgb, var(--surface) 85%, transparent);
+    border-color: color-mix(in srgb, var(--amber) 42%, var(--line));
+    box-shadow: 0 18px 60px #0008;
+  }
+  body[data-glass]:not(.theater-on) dialog:not(#preferences-dialog)::backdrop,
+  #preferences-dialog[data-glass-settings]::backdrop {
+    background: color-mix(in srgb, var(--bg) 58%, transparent);
+    backdrop-filter: blur(calc(var(--glass-strength, 50) * .26px));
+  }
+  #preferences-dialog[data-glass-settings] :is(.preferences-header, .preferences-menu, .preferences-panel) {
+    background: color-mix(in srgb, var(--surface) 38%, transparent);
+  }
+  #preferences-dialog[data-glass-settings] {
+    background: color-mix(in srgb, var(--surface) calc(88% - var(--glass-strength, 50) * .36%), transparent);
+  }
 }

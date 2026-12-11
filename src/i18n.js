@@ -820,6 +820,14 @@ Nintendo (NES)|Nintendo (NES)
 Super Nintendo|Super Nintendo
 Vinho e âmbar|Wine and amber
 Menos de 1 min|Less than 1 min
+Vidro fosco no desktop|Frosted glass on desktop
+Vidro fosco nas Configurações|Frosted glass in Settings
+Intensidade do desfoque|Blur strength
+Atalho do botão Home do controle|Controller Home button shortcut
+Um toque abre o Modo TV. Dois toques pedem para fechar o jogo iniciado pelo PeraGames e voltam à Biblioteca no desktop.|Press once to open TV Mode. Press twice to request closing the game started by PeraGames and return to the desktop library.
+O Windows não disponibilizou o atalho do botão Home.|Windows could not provide access to the Home button.
+O jogo precisa ser fechado pelo próprio menu.|Close the game from its own menu.
+Aplica transparência e desfoque à interface, com a cor da paleta atual.|Adds translucency and blur using the current color palette.
 Definir status|Set status
 Filtrar por status|Filter by status
 Todos os status|All statuses

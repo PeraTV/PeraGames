@@ -950,6 +950,30 @@ function saveHomeHighlight(prefs) {
   renderHero();
 }
 
+function renderDesktopBackdrop() {
+  const ambient = byId('desktop-ambient');
+  const hero = byId('hero-cover');
+  const poster = byId('hero-poster');
+  const cover = [hero, poster].find(image => !image.hidden && image.complete && image.naturalWidth);
+  if (state.preferences?.glass && !state.supportsWindowAcrylic && cover) {
+    if (ambient.src !== cover.currentSrc) ambient.src = cover.currentSrc;
+    ambient.hidden = false;
+  } else {
+    ambient.hidden = true;
+    ambient.removeAttribute('src');
+  }
+}
+
+function setGlassStrength(scope, strength, enabled) {
+  const slider = byId(scope + '-glass-strength');
+  slider.value = strength;
+  slider.disabled = !enabled;
+  byId(scope + '-glass-value').value = strength + '%';
+}
+
+byId('hero-cover').addEventListener('load', renderDesktopBackdrop);
+byId('hero-poster').addEventListener('load', renderDesktopBackdrop);
+
 function renderHero() {
   const games = highlightGames();
   const rotatingGame = (homePrefs.autoplay || homeSpotlight) && (games.find(game => game.id === homeSpotlight) || games[0]);
@@ -975,6 +999,7 @@ function renderHero() {
     setArt(byId('hero-cover'), emptyRotation ? [] : featuredArt(setting, game), 0, byId('hero-ambient'));
     setArt(byId('hero-poster'), [], 0, byId('hero-poster-ambient'));
   }
+  renderDesktopBackdrop();
   const trigger = byId('featured');
   trigger.hidden = emptyRotation || (custom && !game);
   trigger.textContent = game ? t('▶ Jogar') : t('Ver na Steam ↗');
@@ -1260,6 +1285,16 @@ function render() {
   document.body.toggleAttribute('data-reduced-motion', Boolean(state.preferences?.motion));
   document.body.toggleAttribute('data-always-titles', Boolean(state.preferences?.titles));
   document.body.toggleAttribute('data-color-uninstalled', Boolean(state.preferences?.color));
+  const glass = Boolean(state.preferences?.glass);
+  const glassSettings = Boolean(state.preferences?.glassSettings ?? glass);
+  const strength = state.preferences?.glassStrength ?? 50;
+  document.body.toggleAttribute('data-glass', glass);
+  byId('preferences-dialog').toggleAttribute('data-glass-settings', glassSettings);
+  document.body.toggleAttribute('data-window-acrylic', Boolean(state.supportsWindowAcrylic));
+  document.body.style.setProperty('--glass-strength', strength);
+  byId('palette-glass').setAttribute('aria-pressed', String(glass));
+  setGlassStrength('palette', strength, glass);
+  renderDesktopBackdrop();
   if (byId('preferences-dialog').open && settingsTab === 'accounts') renderAccounts();
   if (theater) {
     renderTheater();
@@ -1775,6 +1810,16 @@ function enterTheater() {
   document.querySelector(`[data-tv="${theaterCategory}"]`).focus({ preventScroll: true });
 }
 
+api.onControllerHome(({ action, message }) => {
+  if (action) activeDialog()?.close();
+  if (action === 'tv') enterTheater();
+  if (action === 'desktop') {
+    if (theater) leaveTheater();
+    switchPage('library');
+  }
+  if (message) notify(t(message));
+});
+
 const directionKeys = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 function activeDialog() {
@@ -2279,7 +2324,11 @@ async function openPreferences(tab = 'appearance') {
   byId('prefs-locale').value = prefs.locale || 'system';
   byId('prefs-zoom').value = prefs.zoom || 100;
   byId('prefs-zoom-value').value = byId('prefs-zoom').value + '%';
-  for (const key of ['motion', 'titles', 'color']) byId('prefs-' + key).checked = Boolean(prefs[key]);
+  for (const key of ['glass', 'motion', 'titles', 'color']) byId('prefs-' + key).checked = Boolean(prefs[key]);
+  byId('prefs-glass-settings').checked = Boolean(prefs.glassSettings ?? prefs.glass);
+  setGlassStrength('prefs', prefs.glassStrength ?? 50, Boolean(prefs.glass || byId('prefs-glass-settings').checked));
+  byId('prefs-controller-home-panel').hidden = state.platform !== 'win32';
+  byId('prefs-controller-home').checked = Boolean(prefs.controllerHome);
   byId('prefs-feedback').hidden = true;
   const dialog = byId('preferences-dialog');
   const opening = !dialog.open;
@@ -2457,13 +2506,23 @@ byId('prefs-zoom-reset').addEventListener('click', () => {
   byId('prefs-zoom').value = 100;
   byId('prefs-zoom-value').value = '100%';
 });
+for (const id of ['prefs-glass', 'prefs-glass-settings']) {
+  byId(id).addEventListener('change', () => {
+    byId('prefs-glass-strength').disabled = !(byId('prefs-glass').checked || byId('prefs-glass-settings').checked);
+  });
+}
+byId('prefs-glass-strength').addEventListener('input', event => {
+  byId('prefs-glass-value').value = event.currentTarget.value + '%';
+});
 byId('prefs-form').addEventListener('submit', async event => {
   event.preventDefault();
   const locale = byId('prefs-locale').value;
   const changed = locale !== (state.preferences?.locale || 'system');
   const saved = await perform(byId('prefs-save'), () => api.savePreferences({
     locale, zoom: Number(byId('prefs-zoom').value), motion: byId('prefs-motion').checked,
-    titles: byId('prefs-titles').checked, color: byId('prefs-color').checked
+    titles: byId('prefs-titles').checked, color: byId('prefs-color').checked,
+    glass: byId('prefs-glass').checked, glassSettings: byId('prefs-glass-settings').checked,
+    glassStrength: Number(byId('prefs-glass-strength').value), controllerHome: byId('prefs-controller-home').checked
   }), 'Configurações salvas.');
   if (saved && changed) await api.control('reload');
 });
@@ -2823,6 +2882,31 @@ for (const id of ['open-palette', 'tv-open-palette', 'tv-palette-open']) {
   byId(id).addEventListener('click', () => byId('palette-dialog').showModal());
 }
 byId('close-palette').addEventListener('click', () => byId('palette-dialog').close());
+byId('palette-glass').addEventListener('click', async event => {
+  if (!state.preferences) return;
+  const glass = !state.preferences.glass;
+  if (await perform(event.currentTarget, () => api.savePreferences({ ...state.preferences, glass }))) {
+    byId('prefs-glass').checked = Boolean(state.preferences.glass);
+    byId('prefs-glass-settings').checked = Boolean(state.preferences.glassSettings ?? glass);
+    setGlassStrength('prefs', state.preferences.glassStrength ?? 50, glass || byId('prefs-glass-settings').checked);
+  }
+});
+byId('palette-glass-strength').addEventListener('input', event => {
+  const strength = Number(event.currentTarget.value);
+  document.body.style.setProperty('--glass-strength', strength);
+  byId('palette-glass-value').value = strength + '%';
+});
+byId('palette-glass-strength').addEventListener('change', async event => {
+  const strength = Number(event.currentTarget.value);
+  if (!state.preferences?.glass) return;
+  if (await perform(event.currentTarget, () => api.savePreferences({ ...state.preferences, glassStrength: strength }))) {
+    setGlassStrength('prefs', strength, byId('prefs-glass').checked || byId('prefs-glass-settings').checked);
+  } else {
+    const saved = state.preferences.glassStrength ?? 50;
+    document.body.style.setProperty('--glass-strength', saved);
+    setGlassStrength('palette', saved, true);
+  }
+});
 for (const tab of document.querySelectorAll('[data-tv], .tv-shortcut')) {
   tab.addEventListener('click', () => changeTvCategory(tab.dataset.tv || tab.dataset.target));
 }

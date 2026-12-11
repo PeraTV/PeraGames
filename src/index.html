@@ -12,6 +12,7 @@
   <script src="renderer.js" defer></script>
 </head>
 <body>
+  <img id="desktop-ambient" alt="" aria-hidden="true" hidden>
   <svg class="tv-icon-definitions" aria-hidden="true">
     <symbol id="tv-icon-home" viewBox="0 0 24 24"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
     <symbol id="tv-icon-pc" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M12 17v4m-4 0h8"/></symbol>
@@ -557,6 +558,11 @@
       <button class="button" data-scheme="violet"><span aria-hidden="true"></span>Violeta</button>
       <button class="button" data-scheme="forest"><span aria-hidden="true"></span>Verde floresta</button>
     </div>
+    <button type="button" class="button" id="palette-glass" aria-pressed="false">Vidro fosco no desktop</button>
+    <div class="glass-adjustment" id="palette-glass-adjustment">
+      <label for="palette-glass-strength"><span>Intensidade do desfoque</span><output id="palette-glass-value" for="palette-glass-strength">50%</output></label>
+      <input id="palette-glass-strength" type="range" min="0" max="100" value="50" disabled>
+    </div>
   </dialog>
   <dialog id="gallery-config-dialog" aria-labelledby="gallery-config-title">
     <div class="section-head">
@@ -736,9 +742,22 @@
               </div>
             </div>
             <div class="preferences-panel">
+              <label class="preferences-row preferences-toggle"><span>Vidro fosco no desktop</span><input id="prefs-glass" type="checkbox" role="switch" aria-describedby="prefs-glass-note"></label>
+              <label class="preferences-row preferences-toggle"><span>Vidro fosco nas Configurações</span><input id="prefs-glass-settings" type="checkbox" role="switch" aria-describedby="prefs-glass-note"></label>
+              <p class="preferences-glass-note" id="prefs-glass-note">Aplica transparência e desfoque à interface, com a cor da paleta atual.</p>
+              <div class="glass-adjustment">
+                <label for="prefs-glass-strength"><span>Intensidade do desfoque</span><output id="prefs-glass-value" for="prefs-glass-strength">50%</output></label>
+                <input id="prefs-glass-strength" type="range" min="0" max="100" value="50" disabled>
+              </div>
+            </div>
+            <div class="preferences-panel">
               <label class="preferences-row preferences-toggle"><span>Reduzir animações</span><input id="prefs-motion" type="checkbox" role="switch"></label>
               <label class="preferences-row preferences-toggle"><span>Sempre mostrar títulos na biblioteca</span><input id="prefs-titles" type="checkbox" role="switch"></label>
               <label class="preferences-row preferences-toggle"><span>Capas coloridas para jogos não instalados</span><input id="prefs-color" type="checkbox" role="switch"></label>
+            </div>
+            <div class="preferences-panel" id="prefs-controller-home-panel" hidden>
+              <label class="preferences-row preferences-toggle"><span>Atalho do botão Home do controle</span><input id="prefs-controller-home" type="checkbox" role="switch" aria-describedby="prefs-controller-home-note"></label>
+              <p class="preferences-glass-note" id="prefs-controller-home-note">Um toque abre o Modo TV. Dois toques pedem para fechar o jogo iniciado pelo PeraGames e voltam à Biblioteca no desktop.</p>
             </div>
             <div class="preferences-actions"><button class="button primary" id="prefs-save">Salvar</button></div>
           </form>

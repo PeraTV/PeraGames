@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('pera', {
   setTvLayout: layout => invoke('tv:layout', layout),
   setDolphinPassthrough: enabled => invoke('dolphin:passthrough', enabled),
   onMaximized: callback => ipcRenderer.on('maximized', (_, value) => callback(value)),
+  onControllerHome: callback => ipcRenderer.on('controller:home', (_, value) => callback(value)),
   getLocale: () => invoke('app:locale'),
   savePreferences: options => invoke('app:preferences', options),
   saveDiscordPresence: options => invoke('discord:settings', options),
