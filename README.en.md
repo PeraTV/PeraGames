@@ -88,6 +88,16 @@ To configure SteamGridDB, open **Settings → Integrations → Get a key from St
 
 Use **Add game** in the library to register an executable or shortcut. Open **Emulators** to import ROMs and browse systems. Store and emulator availability depends on your operating system.
 
+### Frosted glass and controller shortcut
+
+In **Settings → Appearance**, turn on frosted glass for the desktop, the Settings window, or both. Use the **Blur strength** slider to adjust the effect.
+
+| **Home with frosted glass · Violet** | **Settings with frosted glass · Violet** |
+| --- | --- |
+| ![PeraGames home with frosted glass](docs/screenshots/home-violet-glass.png) | ![Blur strength and controller Home shortcut settings](docs/screenshots/settings-violet-glass.png) |
+
+In the same panel, enable the **Controller Home button shortcut** on Windows or Linux. Press once to open TV Mode. Press twice to return to the desktop library and request closing the game when PeraGames can identify its window. Linux needs access to the controller. Closing the game with the shortcut requires `wmctrl` and an X11 or XWayland window.
+
 ## TV Mode
 
 Choose **Amber Cinema**, **Amber Panel**, or **Amber Gallery** in **Appearance**. Press **A/Enter** to select, **B/Esc** to go back, or **Y** to view game information and add it to your favorites. Use **LB/RB** on a controller to switch pages.

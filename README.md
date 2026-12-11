@@ -88,6 +88,16 @@ Para configurar o SteamGridDB, abra **Configurações → Integrações → Obte
 
 Na Biblioteca, use **Adicionar jogo** para cadastrar um executável ou atalho. A importação de ROMs e o acesso aos sistemas ficam em **Emuladores**. A disponibilidade de lojas e emuladores depende do sistema operacional.
 
+### Vidro fosco e atalho do controle
+
+Em **Configurações → Aparência**, ative o vidro fosco no desktop, na janela de Configurações ou nos dois. Use a régua **Intensidade do desfoque** para ajustar o efeito.
+
+| **Início com vidro fosco · Violeta** | **Configurações com vidro fosco · Violeta** |
+| --- | --- |
+| ![PeraGames com vidro fosco na tela inicial](docs/screenshots/home-violet-glass.png) | ![Regulagem de desfoque e atalho do botão Home](docs/screenshots/settings-violet-glass.png) |
+
+Na mesma tela, habilite o **Atalho do botão Home do controle** no Windows ou Linux. Um toque abre o Modo TV. Dois toques voltam à Biblioteca do desktop e pedem o fechamento do jogo quando o PeraGames consegue identificar sua janela. No Linux, a leitura depende do acesso ao controle. O fechamento pelo atalho requer `wmctrl` e uma janela X11 ou XWayland.
+
 ## Modo TV
 
 Escolha **Cinema Âmbar**, **Painel Âmbar** ou **Galeria Âmbar** em **Aparência**. Use **A/Enter** para selecionar, **B/Esc** para voltar e **Y** para abrir a ficha do jogo e acessar os favoritos. **LT/RT** avançam ou recuam oito jogos. **LB/RB** trocam de página em **Jogos de PC** e trocam de aba nas outras telas.
