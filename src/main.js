@@ -6,6 +6,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { createHomePressHandler, monitorHomeButton, requestCloseGame } = require('./controller-home');
+const { monitorLinuxHomeButton, requestCloseLinuxGame, sessionKey } = require('./controller-home-linux');
 const { stores, romFormats, romArguments } = require('./catalog');
 const { getSteamRoots, steamGames, steamShortcuts, gpuModels, steamDownloads, detectStores, fileExists, launch, isMacBundle, macApps, findLinuxCommand,
   openWebLink, flathubId, installFlatpak, openLinuxSoftware, runHostTool, launchChecked, launchWindowsPortable } = require('./system');
@@ -42,6 +43,7 @@ const { createUpdater } = require('./app-update');
 const updater = createUpdater({ app, shell, version, repository: updateRepository });
 
 const platform = process.platform;
+const controllerHomeSupported = ['win32', 'linux'].includes(platform);
 const windowsLaunchers = new Set(['epic', 'gog', 'amazon', 'battle', 'ea', 'ubisoft']);
 const managedProtonRoot = () => path.join(app.getPath('userData'), 'proton');
 const managedUmuRoot = () => path.join(app.getPath('userData'), 'umu');
@@ -79,10 +81,12 @@ function configureHomeShortcut() {
   stopHomeMonitor?.();
   stopHomeMonitor = undefined;
   homePresses.reset();
-  if (platform !== 'win32' || data.preferences.controllerHome !== true) return;
-  stopHomeMonitor = monitorHomeButton(homePresses.press, () => {
+  if (!controllerHomeSupported || data.preferences.controllerHome !== true) return;
+  const monitor = platform === 'linux' ? monitorLinuxHomeButton : monitorHomeButton;
+  stopHomeMonitor = monitor(homePresses.press, () => {
     homePresses.reset();
-    broadcast('controller:home', { message: 'O Windows não disponibilizou o atalho do botão Home.' });
+    broadcast('controller:home', { message: platform === 'linux' ?
+      'O Linux não permitiu ler o botão Home deste controle.' : 'O Windows não disponibilizou o atalho do botão Home.' });
   });
 }
 
@@ -92,8 +96,9 @@ async function openFromController(action) {
   if (action === 'desktop') {
     closingFromController = true;
     try {
+      const closeGame = platform === 'linux' ? requestCloseLinuxGame : requestCloseGame;
       if (latestPlay?.opening || latestPlay?.external ||
-          latestPlay?.session && !await requestCloseGame(latestPlay.session, runHostTool)) {
+          latestPlay?.session && !await closeGame(latestPlay.session, runHostTool)) {
         message = 'O jogo precisa ser fechado pelo próprio menu.';
       }
     } finally {
@@ -438,7 +443,7 @@ handle('app:preferences', async ({ locale, zoom, motion, titles, color, glass, g
     if (typeof glass === 'boolean') copy.preferences.glass = glass;
     if (typeof glassSettings === 'boolean') copy.preferences.glassSettings = glassSettings;
     if (glassStrength !== undefined) copy.preferences.glassStrength = glassStrength;
-    if (platform === 'win32' && typeof controllerHome === 'boolean') copy.preferences.controllerHome = controllerHome;
+    if (controllerHomeSupported && typeof controllerHome === 'boolean') copy.preferences.controllerHome = controllerHome;
   });
   if (previousGlass !== data.preferences.glass) {
     for (const liveWindow of windows.values()) applyWindowBackdrop(liveWindow);
@@ -1516,6 +1521,8 @@ function trackGameSession(game, playRequest) {
       started = Date.now();
       if (platform === 'win32' && path.isAbsolute(file) && /\.exe$/i.test(file)) {
         playRequest.session = { child, file, started };
+      } else if (playRequest.token) {
+        playRequest.session = { child, token: playRequest.token };
       }
       monitoredGames.set(game.id, (monitoredGames.get(game.id) || 0) + 1);
       endPresence = discordPresence.start(romAssets.get(game.id)?.name || game.name, started);
@@ -1636,6 +1643,8 @@ async function playGame(id, window, playRequest) {
     });
     return state();
   }
+  if (platform === 'linux' && !playRequest.external) playRequest.token = randomUUID();
+  const sessionEnvironment = playRequest.token ? { [sessionKey]: playRequest.token } : {};
   const tracking = playRequest.external ? {} : trackGameSession(game, playRequest);
   const compatibility = data.gameProton[id] || {};
   const profiles = data.modProfiles[id];
@@ -1673,7 +1682,7 @@ async function playGame(id, window, playRequest) {
     }
     const system = romAssets.get(id)?.system;
     await launch(target.file, [...target.args, ...romArguments(game, { system, passthrough: data.dolphinPassthrough })],
-      { ...tracking, visible: game.emulator === 'dolphin' });
+      { ...tracking, environment: sessionEnvironment, visible: game.emulator === 'dolphin' });
   } else if (game.appId || game.steamShortcut) {
     const steam = detected.steam;
     if (!steam) throw new Error('A Steam não foi detectada. Vincule o executável em Lojas.');
@@ -1708,7 +1717,7 @@ async function playGame(id, window, playRequest) {
         if (!await hostExists(prefix, '-d')) await fs.mkdir(prefix, { recursive: true });
       });
       const ids = runner.environment.PROTONPATH ? await umuGameEnvironment(game, compatibility, data.gameDetails[id]) : {};
-      const environment = { ...compatibility.variables, ...runner.environment, ...ids };
+      const environment = { ...compatibility.variables, ...runner.environment, ...ids, ...sessionEnvironment };
       const args = launchArguments(compatibility.args || game.args, profiles, profileId);
       if (game.store) {
         return withStore(game.store, async config => {
@@ -1740,7 +1749,7 @@ async function playGame(id, window, playRequest) {
     if (!await runnable(game.file)) throw new Error('O executável foi movido ou removido.');
     const cwd = path.dirname(game.file);
     const command = await withLaunchTools(game.file, launchArguments(game.args, profiles, profileId), game);
-    await launch(command.file, command.args, { ...tracking, cwd, hostCwd: cwd });
+    await launch(command.file, command.args, { ...tracking, cwd, hostCwd: cwd, environment: sessionEnvironment });
   } else {
     if (!await runnable(game.file)) throw new Error('O executável foi movido ou removido.');
     if (platform === 'win32' && profileId) {

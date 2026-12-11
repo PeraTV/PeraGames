@@ -826,6 +826,8 @@ Intensidade do desfoque|Blur strength
 Atalho do botão Home do controle|Controller Home button shortcut
 Um toque abre o Modo TV. Dois toques pedem para fechar o jogo iniciado pelo PeraGames e voltam à Biblioteca no desktop.|Press once to open TV Mode. Press twice to request closing the game started by PeraGames and return to the desktop library.
 O Windows não disponibilizou o atalho do botão Home.|Windows could not provide access to the Home button.
+O Linux não permitiu ler o botão Home deste controle.|Linux did not allow reading this controller's Home button.
+O Linux precisa liberar a leitura do controle. Para fechar o jogo pelo atalho, a janela deve estar no X11 ou XWayland com wmctrl instalado.|Linux must allow access to the controller. Closing a game with this shortcut requires an X11 or XWayland window and wmctrl.
 O jogo precisa ser fechado pelo próprio menu.|Close the game from its own menu.
 Aplica transparência e desfoque à interface, com a cor da paleta atual.|Adds translucency and blur using the current color palette.
 Definir status|Set status

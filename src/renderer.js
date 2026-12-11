@@ -2327,7 +2327,8 @@ async function openPreferences(tab = 'appearance') {
   for (const key of ['glass', 'motion', 'titles', 'color']) byId('prefs-' + key).checked = Boolean(prefs[key]);
   byId('prefs-glass-settings').checked = Boolean(prefs.glassSettings ?? prefs.glass);
   setGlassStrength('prefs', prefs.glassStrength ?? 50, Boolean(prefs.glass || byId('prefs-glass-settings').checked));
-  byId('prefs-controller-home-panel').hidden = state.platform !== 'win32';
+  byId('prefs-controller-home-panel').hidden = !['win32', 'linux'].includes(state.platform);
+  byId('prefs-controller-home-linux-note').hidden = state.platform !== 'linux';
   byId('prefs-controller-home').checked = Boolean(prefs.controllerHome);
   byId('prefs-feedback').hidden = true;
   const dialog = byId('preferences-dialog');
