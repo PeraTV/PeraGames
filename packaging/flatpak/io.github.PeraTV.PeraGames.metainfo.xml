@@ -37,6 +37,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.23.2" date="2026-12-10">
+      <description>
+        <p>Adds an optional controller Home shortcut on Linux for opening TV Mode and returning to the desktop library.</p>
+      </description>
+    </release>
     <release version="0.23.1" date="2026-12-10">
       <description>
         <p>Optional frosted glass with adjustable strength and independent controls for the desktop interface and Settings.</p>
