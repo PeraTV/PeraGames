@@ -37,6 +37,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.23.1" date="2026-12-10">
+      <description>
+        <p>Optional frosted glass with adjustable strength and independent controls for the desktop interface and Settings.</p>
+      </description>
+    </release>
     <release version="0.23.0" date="2026-12-10">
       <description>
         <p>Game status filters, playtime statistics, library imports, launch diagnostics, save backup history, and per-game performance settings.</p>
